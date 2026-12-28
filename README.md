@@ -2,23 +2,25 @@
 
 PrimeWiki — неофициальный русскоязычный PWA-справочник для Warframe: активности, предметы, дроп и способы получения, Прайм Хранилище, цены, калькулятор урона и патч-ноуты.
 
-**Открыть сайт:** https://dolto-code.github.io/warframe-pwa/
+**Открыть сайт:** https://dolto-code.github.io/warframe-pwa/?v=orokin
 
-![Активности](docs/screenshots/activities.png)
+> Тема «Орокин», обновлено 29 декабря 2026. Если открылась старая версия — обнови страницу (Ctrl+F5) или очисти кеш сайта.
 
-![Прайм Хранилище](docs/screenshots/vault.png)
+![Активности](docs/screenshots/activities.png?v=orokin)
+
+![Прайм Хранилище](docs/screenshots/vault.png?v=orokin)
 
 | Поиск | Калькулятор |
 |---|---|
-| ![Поиск](docs/screenshots/search.png) | ![Калькулятор](docs/screenshots/calculator.png) |
+| ![Поиск](docs/screenshots/search.png?v=orokin) | ![Калькулятор](docs/screenshots/calculator.png?v=orokin) |
 
 | Поиск оружия в калькуляторе | Карточка предмета: «Как получить» |
 |---|---|
-| ![Поиск оружия в калькуляторе](docs/screenshots/calculator-search.png) | ![Карточка предмета](docs/screenshots/item-modal.png) |
+| ![Поиск оружия в калькуляторе](docs/screenshots/calculator-search.png?v=orokin) | ![Карточка предмета](docs/screenshots/item-modal.png?v=orokin) |
 
 | Рецепт с ресурсами | Патч-ноуты |
 |---|---|
-| ![Рецепт с ресурсами](docs/screenshots/recipe.png) | ![Патч-ноуты](docs/screenshots/patches.png) |
+| ![Рецепт с ресурсами](docs/screenshots/recipe.png?v=orokin) | ![Патч-ноуты](docs/screenshots/patches.png?v=orokin) |
 
 ## Функционал
 
