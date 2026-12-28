@@ -72,6 +72,65 @@ describe('сгенерированный датасет предметов', () 
     }
   });
 
+  it('рецепты компонентов раскрываются до ресурсов', () => {
+    const ash = warframes.find((w) => w.name === 'Ash')!;
+    expect(ash.recipe?.length).toBe(5);
+    const rows = new Map((ash.recipe || []).map((r) => [r.name, r]));
+
+    const chassis = rows.get('Каркас')!;
+    expect(chassis.craft, 'у «Каркаса» должен быть рецепт').toBeTruthy();
+    expect(chassis.craft?.credits).toBe(15000);
+    expect(chassis.craft?.buildTime).toBe(43200);
+    expect(Object.fromEntries(chassis.craft!.ingredients.map((i) => [i.name, i.count]))).toEqual({
+      'Морфиды': 1,
+      'Феррит': 1000,
+      'Рубедо': 300,
+    });
+
+    const neuro = rows.get('Нейрооптика')!;
+    expect(neuro.craft?.ingredients.map((i) => i.name)).toEqual(
+      expect.arrayContaining(['Сплавы', 'Нейронные датчики', 'Полимеры', 'Рубедо']),
+    );
+    const systems = rows.get('Система')!;
+    expect(systems.craft?.ingredients.some((i) => i.name === 'Модуль контроля' && i.count === 1)).toBe(true);
+
+    // Основной чертёж и обычный ресурс не раскрываются: их рецепт не нужен для сборки.
+    expect(rows.get('Чертеж')?.craft).toBeFalsy();
+    expect(rows.get('Элемент питания Орокин')?.craft).toBeFalsy();
+  });
+
+  it('вложенные рецепты корректны и поддерживают несколько уровней', () => {
+    const akjagara = allItemDetails.find((i) => i.name === 'Akjagara')!;
+    const bolto = akjagara.recipe
+      ?.find((r) => r.name === 'Акболто')
+      ?.craft?.ingredients.find((i) => i.name === 'Болто');
+    expect(bolto?.craft?.ingredients.some((i) => i.name === 'Лато')).toBe(true);
+
+    let itemsWithCraft = 0;
+    let expandableRows = 0;
+    const walk = (craft: NonNullable<ItemDetail['recipe']>[number]['craft'], depth = 0) => {
+      expect(depth).toBeLessThanOrEqual(5);
+      expect(craft!.ingredients.length).toBeGreaterThan(0);
+      for (const ing of craft!.ingredients) {
+        expect(ing.name).toBeTruthy();
+        expect(ing.count).toBeGreaterThan(0);
+        if (ing.craft) walk(ing.craft, depth + 1);
+      }
+    };
+    for (const item of allItemDetails) {
+      let has = false;
+      for (const row of item.recipe || []) {
+        if (!row.craft) continue;
+        has = true;
+        expandableRows++;
+        walk(row.craft);
+      }
+      if (has) itemsWithCraft++;
+    }
+    expect(itemsWithCraft).toBeGreaterThanOrEqual(150);
+    expect(expandableRows).toBeGreaterThanOrEqual(400);
+  });
+
   it('моды и арканы содержат описание, статы и дропы', () => {
     const serration = mods.find((m) => m.name === 'Serration')!;
     expect(serration.nameRu).toBe('Зазубрины');

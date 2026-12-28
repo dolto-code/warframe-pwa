@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { ItemDetail, SearchIndexItem } from '../lib/types';
+import type { ItemDetail, RecipeInfo, SearchIndexItem } from '../lib/types';
 import { loadCategoryItems, loadSearchIndex } from '../lib/data';
 import { SEARCH_FILTERS, matchesFilter, searchItems } from '../lib/search';
 import {
@@ -34,6 +34,60 @@ function dropGroups(detail: ItemDetail): { label: string; items: ItemDetail['dro
     groups.set(key, arr);
   }
   return [...groups.entries()].map(([label, items]) => ({ label, items }));
+}
+
+function buildTimeText(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  if (seconds < 60) return `${Math.round(seconds)} с`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} мин`;
+  if (seconds < 86400) {
+    const hours = seconds / 3600;
+    return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} ч`;
+  }
+  const days = seconds / 86400;
+  return `${Number.isInteger(days) ? days : days.toFixed(1)} дн.`;
+}
+
+/** Раскрывающийся список ингредиентов; вложенные чертежи тоже можно раскрыть. */
+function RecipeDetails({ recipe, depth = 0 }: { recipe: RecipeInfo; depth?: number }) {
+  return (
+    <div class={`recipe-craft ${depth > 0 ? 'recipe-craft-nested' : ''}`}>
+      {depth === 0 ? <div class="recipe-craft-label">Нужно для крафта</div> : null}
+      <ul class="recipe-ingredients">
+        {recipe.ingredients.map((ing, i) => (
+          <li key={`${ing.name}-${i}`}>
+            {ing.craft ? (
+              <details class="recipe-details recipe-sub">
+                <summary class="recipe-row">
+                  <span class="recipe-name">{ing.name}</span>
+                  <span class="recipe-side">
+                    <b>×{fmtInt(ing.count)}</b>
+                    <span class="recipe-toggle">
+                      <span class="label-closed">Развернуть</span>
+                      <span class="label-open">Свернуть</span>
+                      <Icon name="chevronDown" size={14} />
+                    </span>
+                  </span>
+                </summary>
+                <RecipeDetails recipe={ing.craft} depth={depth + 1} />
+              </details>
+            ) : (
+              <div class="recipe-row">
+                <span class="recipe-name">{ing.name}</span>
+                <span class="recipe-side"><b>×{fmtInt(ing.count)}</b></span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {recipe.credits || recipe.buildTime ? (
+        <div class="recipe-craft-meta">
+          {recipe.credits ? <span>Сборка: {fmtInt(recipe.credits)} кредитов</span> : null}
+          {recipe.buildTime ? <span>Время: {buildTimeText(recipe.buildTime)}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function ItemModal({
@@ -210,8 +264,37 @@ export function ItemModal({
                 <section class="detail-section">
                   <h3>Рецепт</h3>
                   <ul class="recipe-list">
-                    {d.recipe.map((r, i) => <li key={`${r.name}-${i}`}><span>{r.name}</span><b>×{r.count}</b></li>)}
+                    {d.recipe.map((r, i) => (
+                      <li class="recipe-item" key={`${r.name}-${i}`}>
+                        {r.craft ? (
+                          <details class="recipe-details">
+                            <summary class="recipe-row">
+                              <span class="recipe-name">{r.name}</span>
+                              <span class="recipe-side">
+                                <b>×{fmtInt(r.count)}</b>
+                                <span class="recipe-toggle">
+                                  <span class="label-closed">Развернуть</span>
+                                  <span class="label-open">Свернуть</span>
+                                  <Icon name="chevronDown" size={14} />
+                                </span>
+                              </span>
+                            </summary>
+                            <RecipeDetails recipe={r.craft} />
+                          </details>
+                        ) : (
+                          <div class="recipe-row">
+                            <span class="recipe-name">{r.name}</span>
+                            <span class="recipe-side"><b>×{fmtInt(r.count)}</b></span>
+                          </div>
+                        )}
+                      </li>
+                    ))}
                   </ul>
+                  {d.recipe.some((r) => r.craft) ? (
+                    <p class="muted small recipe-hint">
+                      Нажмите «Развернуть» у компонента, чтобы увидеть ресурсы и стоимость его крафта.
+                    </p>
+                  ) : null}
                 </section>
               ) : null}
 

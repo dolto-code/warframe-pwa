@@ -28,6 +28,8 @@ const REFRESH = process.argv.includes('--refresh');
 const ITEMS_RAW_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/json';
 const DROP_SLIM_URL = 'https://raw.githubusercontent.com/WFCD/warframe-drop-data/main/data/all.slim.json';
 const CDN_IMG = 'https://cdn.warframestat.us/img/';
+// Рецепты и ингредиенты (Public Export): https://github.com/calamity-inc/warframe-public-export-plus
+const EXPORT_RECIPES_URL = 'https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai/ExportRecipes.json';
 
 const LOCALES = ['ru', 'uk', 'de', 'fr', 'es', 'it', 'pl', 'pt', 'ja', 'ko', 'zh', 'tc', 'tr', 'th'];
 
@@ -121,6 +123,12 @@ async function loadSources() {
   });
   console.log(`[items] Components.json: ${components.length}`);
 
+  const exportRecipes = await cachedJson('warframe-public-export-recipes.json', EXPORT_RECIPES_URL, {
+    refresh: REFRESH,
+    timeout: 180000,
+  });
+  console.log(`[recipes] ExportRecipes.json: ${Object.keys(exportRecipes).length}`);
+
   const slim = await cachedJson('all.slim.json', DROP_SLIM_URL, { refresh: REFRESH, timeout: 180000 });
   console.log(`[drops] all.slim.json: ${slim.length}`);
 
@@ -143,7 +151,7 @@ async function loadSources() {
     console.log(`[i18n] ${locale}: ${names.size} names`);
   }
 
-  return { raw, components, slim, nameMaps, ruFull };
+  return { raw, components, slim, nameMaps, ruFull, exportRecipes };
 }
 
 function lookupDrops(dropIndex, name) {
@@ -232,7 +240,103 @@ function frameStats(item) {
   };
 }
 
-function buildDetail(item, cat, { ruFull, componentsMap, dropIndex }) {
+// ---------------------------------------------------------------------------
+// Рецепты крафта (Public Export)
+// ---------------------------------------------------------------------------
+
+const MAX_RECIPE_DEPTH = 4;
+
+function recipeStem(key) {
+  return String(key).split('/').pop().replace(/Blueprint$/i, '');
+}
+
+function normalizeRecipeName(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function buildRecipeIndex(exportRecipes) {
+  const byResult = new Map();
+  for (const [key, recipe] of Object.entries(exportRecipes || {})) {
+    if (!recipe || !Array.isArray(recipe.ingredients) || !recipe.resultType) continue;
+    const ingredients = recipe.ingredients
+      .map((ing) => ({ id: ing?.ItemType || '', count: Number(ing?.ItemCount) || 0 }))
+      .filter((ing) => ing.id && ing.count > 0);
+    if (!ingredients.length) continue;
+    const entry = {
+      key,
+      resultType: recipe.resultType,
+      ingredients,
+      buildPrice: Number(recipe.buildPrice) || 0,
+      buildTime: Number(recipe.buildTime) || 0,
+    };
+    const list = byResult.get(entry.resultType);
+    if (list) list.push(entry);
+    else byResult.set(entry.resultType, [entry]);
+  }
+  return byResult;
+}
+
+/** Из нескольких рецептов одного предмета выбираем канонический чертёж. */
+function pickRecipe(candidates, resultType, nameHint) {
+  if (!candidates?.length) return null;
+  if (candidates.length === 1) return candidates[0];
+  let pool = candidates.filter((c) => !/convert|conversion|statless|althelm/i.test(recipeStem(c.key)));
+  if (!pool.length) pool = candidates;
+  const hints = [nameHint, String(resultType || '').split('/').pop()].filter(Boolean).map(normalizeRecipeName);
+  for (const hint of hints) {
+    const found = pool.find((c) => {
+      const stem = normalizeRecipeName(recipeStem(c.key));
+      return stem === hint || stem.includes(hint) || hint.includes(stem);
+    });
+    if (found) return found;
+  }
+  return pool[0];
+}
+
+function buildRecipeContext({ exportRecipes, ruFull, componentsMap, rawByUid, resourceIds }) {
+  const byResult = buildRecipeIndex(exportRecipes);
+  const nameCache = new Map();
+  const nameOf = (id) => {
+    if (nameCache.has(id)) return nameCache.get(id);
+    let name = ruFull.get(id)?.name;
+    if (!name) {
+      const entry = rawByUid.get(id) || componentsMap.get(id);
+      const en = entry?.name || String(id).split('/').pop() || '';
+      name = COMPONENT_RU[en] || en.replace(/([a-z])([A-Z])/g, '$1 $2');
+    }
+    nameCache.set(id, name);
+    return name;
+  };
+  return { byResult, nameOf, rawByUid, resourceIds };
+}
+
+function buildRecipeInfo(resultId, depth, seen, ctx) {
+  if (!resultId || depth > MAX_RECIPE_DEPTH || seen.has(resultId)) return null;
+  const candidates = ctx.byResult.get(resultId);
+  if (!candidates?.length) return null;
+  const recipe = pickRecipe(candidates, resultId, ctx.rawByUid.get(resultId)?.name);
+  if (!recipe) return null;
+  const nextSeen = new Set(seen);
+  nextSeen.add(resultId);
+  const ingredients = [];
+  for (const ing of recipe.ingredients) {
+    if (!ing?.id || !(ing.count > 0)) continue;
+    const entry = { name: ctx.nameOf(ing.id), count: ing.count };
+    if (depth < MAX_RECIPE_DEPTH && !ctx.resourceIds.has(ing.id)) {
+      const nested = buildRecipeInfo(ing.id, depth + 1, nextSeen, ctx);
+      if (nested) entry.craft = nested;
+    }
+    ingredients.push(entry);
+  }
+  if (!ingredients.length) return null;
+  return {
+    ingredients,
+    ...(recipe.buildPrice > 0 ? { credits: recipe.buildPrice } : {}),
+    ...(recipe.buildTime > 0 ? { buildTime: recipe.buildTime } : {}),
+  };
+}
+
+function buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx }) {
   const ru = ruFull.get(item.uniqueName) || {};
   const nameRu = ru.name || item.name;
   const directKeys = new Set([item.name]);
@@ -266,7 +370,13 @@ function buildDetail(item, cat, { ruFull, componentsMap, dropIndex }) {
       const label = compRu.name || COMPONENT_RU[compNameEn] || compNameEn;
       const count = comp.itemCount ?? 1;
       if (recipe.length < 12) {
-        recipe.push({ name: label, nameEn: compNameEn || null, count });
+        const row = { name: label, count };
+        // «Чертеж» — основной чертёж предмета, его рецепт уже показан списком ниже.
+        if (recipeCtx && compNameEn && compNameEn !== 'Blueprint' && !recipeCtx.resourceIds.has(comp.uniqueName)) {
+          const craft = buildRecipeInfo(comp.uniqueName, 0, new Set([item.uniqueName]), recipeCtx);
+          if (craft) row.craft = craft;
+        }
+        recipe.push(row);
       }
       if (!compNameEn) continue;
       const candidates =
@@ -349,7 +459,7 @@ function buildDetail(item, cat, { ruFull, componentsMap, dropIndex }) {
       .filter((r) => r.name);
   }
 
-  if (recipe.length) parent.recipe = recipe.map((r) => ({ name: r.name, count: r.count }));
+  if (recipe.length) parent.recipe = recipe.map((r) => ({ name: r.name, count: r.count, ...(r.craft ? { craft: r.craft } : {}) }));
 
   parent.drops = drops;
   parent.dropTotal = dropTotal;
@@ -1051,7 +1161,7 @@ async function main() {
   await ensureDir(DATA_DIR);
   await ensureDir(ITEMS_DIR);
 
-  const { raw, components, slim, nameMaps, ruFull } = await loadSources();
+  const { raw, components, slim, nameMaps, ruFull, exportRecipes } = await loadSources();
   const componentsMap = new Map(components.map((c) => [c.uniqueName, c]));
   // Рецепты ссылаются не только на детали из Components.json, но и на обычные ресурсы
   // (например, Orokin Cell). Добавляем их в каталог, чтобы рецепт был полным.
@@ -1062,6 +1172,23 @@ async function main() {
   }
   const dropIndex = buildDropIndex(slim);
   const vaultSets = computeVaultSets(raw);
+  const rawByUid = new Map();
+  for (const file of Object.keys(raw)) {
+    for (const it of raw[file] || []) if (it?.uniqueName && !rawByUid.has(it.uniqueName)) rawByUid.set(it.uniqueName, it);
+  }
+  for (const comp of components) if (comp?.uniqueName && !rawByUid.has(comp.uniqueName)) rawByUid.set(comp.uniqueName, comp);
+  // Ресурсы (в том числе крафтящиеся вроде морфидов) не раскрываем: показываем их
+  // как готовые ингредиенты, а кнопка «Развернуть» остаётся у чертежей и компонентов.
+  const resourceIds = new Set();
+  for (const file of ['Misc.json', 'Resources.json', 'Fish.json']) {
+    for (const it of raw[file] || []) if (it?.uniqueName) resourceIds.add(it.uniqueName);
+  }
+  for (const file of Object.keys(raw)) {
+    for (const it of raw[file] || []) {
+      if (it?.uniqueName && (it.type === 'Resource' || it.type === 'Misc')) resourceIds.add(it.uniqueName);
+    }
+  }
+  const recipeCtx = buildRecipeContext({ exportRecipes, ruFull, componentsMap, rawByUid, resourceIds });
   // Источники получения (квесты, заказы, торговцы, Додзё, Маркет) — собираются
   // скриптом scripts/build-acquisition.mjs из официальных патч-ноутов и вики.
   const acquisitionFile = path.join(ROOT, 'scripts', 'data', 'acquisition.json');
@@ -1093,7 +1220,7 @@ async function main() {
       if (seen.has(item.uniqueName)) continue;
       seen.add(item.uniqueName);
 
-      const detail = buildDetail(item, cat, { ruFull, componentsMap, dropIndex });
+      const detail = buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx });
       applyVaultStatus(detail, vaultSets);
       if (acquisition[detail.id]) detail.acquisition = acquisition[detail.id];
       // Search-index record uses short keys to keep the initial payload small.

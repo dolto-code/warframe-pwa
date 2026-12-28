@@ -68,6 +68,29 @@ export interface DropEntry {
   chance: number;
 }
 
+/** Рецепт крафта: ресурсы и параметры сборки. */
+export interface RecipeInfo {
+  ingredients: RecipeIngredient[];
+  /** Стоимость сборки в кредитах (buildPrice). */
+  credits?: number;
+  /** Время сборки в секундах. */
+  buildTime?: number;
+}
+
+export interface RecipeIngredient {
+  name: string;
+  count: number;
+  /** Если ингредиент сам крафтится из чертежа — его рецепт. */
+  craft?: RecipeInfo;
+}
+
+export interface RecipeEntry {
+  name: string;
+  count: number;
+  /** Ресурсы, необходимые для крафта этого компонента. */
+  craft?: RecipeInfo;
+}
+
 export interface AcquisitionInfo {
   /** Короткие пояснения: квест, заказы, торговец, Додзё, Маркет и т.п. */
   lines: string[];
@@ -99,7 +122,7 @@ export interface ItemDetail {
   mod?: ModInfo;
   arcane?: ArcaneInfo;
   relicRewards?: { name: string; rarity: string | null; chance: number }[];
-  recipe?: { name: string; count: number }[];
+  recipe?: RecipeEntry[];
   drops: DropEntry[];
   dropTotal: number;
   /** Как получить предмет, если он не выпадает из обычных таблиц дропа. */
