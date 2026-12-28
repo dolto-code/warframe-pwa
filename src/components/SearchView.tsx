@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { Meta, ItemDetail, SearchIndexItem } from '../lib/types';
-import { loadCategoryItems, loadMeta, loadSearchIndex } from '../lib/data';
-import { SEARCH_FILTERS, searchItems } from '../lib/search';
+import type { ItemDetail, SearchIndexItem } from '../lib/types';
+import { loadCategoryItems, loadSearchIndex } from '../lib/data';
+import { SEARCH_FILTERS, matchesFilter, searchItems } from '../lib/search';
 import {
   catLabel,
   elementLabel,
@@ -18,7 +18,8 @@ interface Props {
   onOpenMarket: (seed: { name: string; nameRu: string }) => void;
 }
 
-const EXAMPLES = ['Некрос Прайм', 'Braton Prime', 'Зазубрины', 'Axi A1', 'Primary Merciless', 'Аргон'];
+/** Сколько предметов показываем сразу; остальные — по кнопке «Развернуть». */
+const PAGE_SIZE = 10;
 
 function itemLabel(item: SearchIndexItem): string {
   return item.names.ru || item.name;
@@ -85,7 +86,6 @@ export function ItemModal({
                 <img
                   src={d.image}
                   alt=""
-                  loading="lazy"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).style.display = 'none';
                   }}
@@ -229,37 +229,56 @@ export function ItemModal({
                 </section>
               ) : null}
 
-              <section class="detail-section">
-                <h3>Где найти{d.dropTotal ? ` (${d.dropTotal} источников)` : ''}</h3>
-                {d.drops.length === 0 ? (
-                  <p class="muted small">Совпадений в официальных таблицах дропа не найдено. Предмет может покупаться, крафтиться, выдаваться за задания или событийно.</p>
-                ) : (
-                  dropGroups(d).map((group) => (
-                    <div class="drop-group" key={group.label || 'base'}>
-                      {group.label ? <h4>{group.label}</h4> : null}
-                      <ul class="drop-list">
-                        {group.items.map((drop, i) => (
-                          <li key={`${drop.place}-${i}`}>
-                            <span class="drop-place">{drop.place}</span>
-                            <span class="drop-meta">
-                              {drop.rarity ? <span class={`rarity-text rarity-${rarityClass(drop.rarity)}`}>{rarityLabel(drop.rarity)}</span> : null}
-                              <span class="drop-chance">{fmtNum(drop.chance, 2)}%</span>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))
-                )}
-                {d.dropTotal > d.drops.length ? (
-                  <p class="muted small">
-                    Показано {d.drops.length} из {d.dropTotal} источников (самые высокие шансы). Названия локаций — на английском, как в официальных таблицах.
-                  </p>
-                ) : null}
-                {d.recipe && d.recipe.length > 0 && d.drops.length > 0 ? (
-                  <p class="muted small">Часть предметов получается крафтом; дропы показаны по компонентам.</p>
-                ) : null}
-              </section>
+              {d.acquisition && d.acquisition.lines.length > 0 ? (
+                <section class="detail-section acquisition-section">
+                  <h3>Как получить</h3>
+                  <ul class="acquisition-list">
+                    {d.acquisition.lines.map((line, i) => <li key={i}>{line}</li>)}
+                  </ul>
+                  {d.acquisition.source ? (
+                    <p class="acquisition-source muted small">
+                      Источник:{' '}
+                      <a href={d.acquisition.source.url} target="_blank" rel="noopener noreferrer">
+                        {d.acquisition.source.label} <Icon name="external" size={12} />
+                      </a>
+                    </p>
+                  ) : null}
+                </section>
+              ) : null}
+
+              {d.drops.length > 0 || !d.acquisition ? (
+                <section class="detail-section">
+                  <h3>Где найти{d.dropTotal ? ` (${d.dropTotal} источников)` : ''}</h3>
+                  {d.drops.length === 0 ? (
+                    <p class="muted small">Совпадений в официальных таблицах дропа не найдено. Предмет может покупаться, крафтиться, выдаваться за задания или событийно.</p>
+                  ) : (
+                    dropGroups(d).map((group) => (
+                      <div class="drop-group" key={group.label || 'base'}>
+                        {group.label ? <h4>{group.label}</h4> : null}
+                        <ul class="drop-list">
+                          {group.items.map((drop, i) => (
+                            <li key={`${drop.place}-${i}`}>
+                              <span class="drop-place">{drop.place}</span>
+                              <span class="drop-meta">
+                                {drop.rarity ? <span class={`rarity-text rarity-${rarityClass(drop.rarity)}`}>{rarityLabel(drop.rarity)}</span> : null}
+                                <span class="drop-chance">{fmtNum(drop.chance, 2)}%</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))
+                  )}
+                  {d.dropTotal > d.drops.length ? (
+                    <p class="muted small">
+                      Показано {d.drops.length} из {d.dropTotal} источников (самые высокие шансы). Названия локаций — на английском, как в официальных таблицах.
+                    </p>
+                  ) : null}
+                  {d.recipe && d.recipe.length > 0 && d.drops.length > 0 ? (
+                    <p class="muted small">Часть предметов получается крафтом; дропы показаны по компонентам.</p>
+                  ) : null}
+                </section>
+              ) : null}
             </>
           ) : (
             <div class="state-panel"><Icon name="warning" size={24} /><p>Не удалось открыть карточку предмета.</p></div>
@@ -290,7 +309,6 @@ export function ItemModal({
 
 export function SearchView({ onOpenMarket }: Props) {
   const [index, setIndex] = useState<SearchIndexItem[] | null>(null);
-  const [meta, setMeta] = useState<Meta | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState(() => {
@@ -307,6 +325,7 @@ export function SearchView({ onOpenMarket }: Props) {
       return 'all';
     }
   });
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selected, setSelected] = useState<SearchIndexItem | null>(null);
   const [detail, setDetail] = useState<ItemDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -317,9 +336,7 @@ export function SearchView({ onOpenMarket }: Props) {
     setLoading(true);
     setLoadError(null);
     try {
-      const [items, m] = await Promise.all([loadSearchIndex(), loadMeta()]);
-      setIndex(items);
-      setMeta(m);
+      setIndex(await loadSearchIndex());
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Не удалось загрузить базу предметов');
     } finally {
@@ -351,9 +368,22 @@ export function SearchView({ onOpenMarket }: Props) {
   }, [index]);
 
   const outcome = useMemo(() => {
-    if (!index || !query.trim()) return null;
-    return searchItems(index, query, filter, 60);
+    if (!index) return null;
+    const q = query.trim();
+    if (!q) {
+      const list = index.filter((item) => matchesFilter(item.cat, filter));
+      return { items: list, total: list.length };
+    }
+    return searchItems(index, q, filter, index.length);
   }, [index, query, filter]);
+
+  // При смене запроса или категории снова показываем первые 10 предметов.
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [query, filter]);
+
+  const visibleItems = outcome ? outcome.items.slice(0, visibleCount) : [];
+  const hasMore = outcome ? visibleItems.length < outcome.total : false;
 
   const openItem = async (item: SearchIndexItem) => {
     setSelected(item);
@@ -408,7 +438,10 @@ export function SearchView({ onOpenMarket }: Props) {
       <div class="view-head">
         <div>
           <h1>Поиск по предметам</h1>
-          <p class="view-sub">Сжатая база знаний: что это, где выпадает и с каким шансом. Поиск работает по официальным названиям на 14 языках.</p>
+          <p class="view-sub">
+            Что это, где выпадает и как получить. Все предметы показаны сразу — по 10, остальные открываются кнопкой «Развернуть».
+            Поиск работает по официальным названиям на 14 языках.
+          </p>
         </div>
       </div>
 
@@ -455,11 +488,11 @@ export function SearchView({ onOpenMarket }: Props) {
         ) : (
           <>
             <div class="result-meta">
-              Найдено: {outcome.total}
-              {outcome.total > outcome.items.length ? ` · показаны первые ${outcome.items.length}` : ''}
+              {query.trim() ? `Найдено: ${outcome.total}` : `Все предметы: ${outcome.total}`}
+              {' · '}показано {visibleItems.length} из {outcome.total}
             </div>
             <ul class="result-list">
-              {outcome.items.map((item) => (
+              {visibleItems.map((item) => (
                 <li key={item.id}>
                   <button type="button" class="result-item" onClick={() => void openItem(item)}>
                     <span class="result-main">
@@ -475,34 +508,25 @@ export function SearchView({ onOpenMarket }: Props) {
                 </li>
               ))}
             </ul>
+            {hasMore ? (
+              <div class="load-more-wrap">
+                <button
+                  type="button"
+                  class="btn btn-ghost load-more-btn"
+                  onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                >
+                  Развернуть <Icon name="chevronDown" size={16} />
+                </button>
+                <span class="muted small">
+                  ещё {Math.min(PAGE_SIZE, outcome.total - visibleItems.length)} из {outcome.total - visibleItems.length}
+                </span>
+              </div>
+            ) : (
+              <div class="load-more-wrap load-more-done muted small">Показаны все {outcome.total} предметов</div>
+            )}
           </>
         )
-      ) : (
-        <>
-          <div class="example-block">
-            <div class="muted small">Попробуй популярные запросы:</div>
-            <div class="filter-chips">
-              {EXAMPLES.map((ex) => (
-                <button key={ex} type="button" class="chip-btn" onClick={() => setQuery(ex)}>{ex}</button>
-              ))}
-            </div>
-          </div>
-          <div class="info-cards">
-            <div class="info-card">
-              <h3>Что внутри</h3>
-              <p>Варфреймы, оружие, моды, арканы, реликвии, ресурсы, компаньоны и снаряжение. {meta ? `Всего ${fmtInt(meta.totalItems)} предметов; данные от ${meta.dataVersion}.` : ''}</p>
-            </div>
-            <div class="info-card">
-              <h3>Откуда дроп</h3>
-              <p>Шансы выпадения берутся из официальных таблиц Digital Extremes (через WFCD) — никаких придуманных процентов. Названия локаций остаются на английском, как в API игры.</p>
-            </div>
-            <div class="info-card">
-              <h3>Языки</h3>
-              <p>Русские названия и описания — из официальной локализации игры. Поиск понимает также английский, украинский, немецкий, французский, испанский, итальянский, польский, португальский, японский, корейский, китайский, турецкий и тайский.</p>
-            </div>
-          </div>
-        </>
-      )}
+      ) : null}
 
       {selected ? (
         <ItemModal

@@ -26,10 +26,10 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
         id: './',
-        name: 'Тэнно·Справка — Warframe PWA',
-        short_name: 'Тэнно',
+        name: 'PrimeWiki — Warframe PWA',
+        short_name: 'PrimeWiki',
         description:
-          'Неофициальный русскоязычный справочник Warframe: активности, предметы и дроп, Прайм Хранилище, цены warframe.market, калькулятор урона и патч-ноуты.',
+          'PrimeWiki — неофициальный русскоязычный справочник Warframe: активности, предметы, дроп и способы получения, Прайм Хранилище, цены warframe.market, калькулятор урона и патч-ноуты.',
         lang: 'ru',
         dir: 'ltr',
         start_url: './',
@@ -46,7 +46,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,webmanifest,woff2}'],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,

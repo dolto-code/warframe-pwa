@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BuildResult } from '../lib/calc/engine';
 import { arcanesToMap, computeBuild, modsToMap, summarizeEffects } from '../lib/calc/engine';
 import { arcanesForWeapon, modsForWeapon, SLOT_LABELS, SLOT_ORDER } from '../lib/calc/compat';
@@ -447,6 +447,183 @@ function CompareTable({ a, b, isMelee }: { a: BuildResult; b: BuildResult; isMel
   );
 }
 
+function weaponOptionLabel(w: CalcWeapon): string {
+  return `${w.nameRu}${w.nameRu !== w.name ? ` (${w.name})` : ''}${w.type ? ` · ${typeLabel(w.type)}` : ''}`;
+}
+
+/**
+ * Поле выбора оружия с поиском: можно листать список по классу или сразу
+ * начать вводить название (русское, английское или тип оружия).
+ */
+function WeaponCombobox({
+  weapons,
+  selected,
+  slotFilter,
+  onSelect,
+}: {
+  weapons: CalcWeapon[];
+  selected: CalcWeapon | null;
+  slotFilter: SlotFilter;
+  onSelect: (weapon: CalcWeapon) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const listId = 'calc-weapon-list';
+
+  const q = normalizeText(query);
+  const matches = useMemo(() => {
+    if (!q) return weapons.filter((w) => slotFilter === 'all' || w.slot === slotFilter);
+    const tokens = q.split(' ').filter(Boolean);
+    return weapons.filter((w) => {
+      const hay = normalizeText(`${w.nameRu} ${w.name} ${w.type ? typeLabel(w.type) : ''}`);
+      return tokens.every((token) => hay.includes(token));
+    });
+  }, [weapons, slotFilter, q]);
+
+  const groups = useMemo(
+    () => SLOT_ORDER
+      .map((slot) => ({ slot, label: SLOT_LABELS[slot], weapons: matches.filter((w) => w.slot === slot) }))
+      .filter((g) => g.weapons.length > 0),
+    [matches],
+  );
+  const indexById = useMemo(() => new Map(matches.map((w, i) => [w.id, i])), [matches]);
+  const activeWeapon = matches[active] || null;
+
+  useEffect(() => {
+    setActive(0);
+  }, [q, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setQuery('');
+      }
+    };
+    document.addEventListener('pointerdown', onDocDown);
+    return () => document.removeEventListener('pointerdown', onDocDown);
+  }, [open]);
+
+  const openList = () => {
+    if (open) return;
+    setOpen(true);
+    setQuery('');
+  };
+  const close = () => {
+    setOpen(false);
+    setQuery('');
+  };
+  const choose = (w: CalcWeapon) => {
+    onSelect(w);
+    close();
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!open) openList();
+      else setActive((i) => Math.min(matches.length - 1, i + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (open && activeWeapon) choose(activeWeapon);
+      else if (!open) openList();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+      (e.currentTarget as HTMLInputElement).blur();
+    }
+  };
+
+  return (
+    <div
+      class="weapon-combo"
+      ref={wrapRef}
+      onBlur={(e) => {
+        const next = e.relatedTarget as Node | null;
+        if (!next || !wrapRef.current?.contains(next)) close();
+      }}
+    >
+      <div class="weapon-combo-input-wrap">
+        <Icon name="search" size={18} />
+        <input
+          id="calc-weapon"
+          class="weapon-combo-input"
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={open && activeWeapon ? `calc-weapon-opt-${active}` : undefined}
+          value={open ? query : selected ? weaponOptionLabel(selected) : ''}
+          placeholder={
+            open
+              ? selected
+                ? `Сейчас выбрано: ${selected.nameRu}. Начните вводить название…`
+                : 'Начните вводить название — например, Хек или Hek'
+              : 'Выберите оружие или начните вводить название'
+          }
+          autoComplete="off"
+          spellcheck={false}
+          onFocus={openList}
+          onInput={(e) => {
+            setOpen(true);
+            setQuery((e.currentTarget as HTMLInputElement).value);
+          }}
+          onKeyDown={onKeyDown}
+        />
+        {open && query ? (
+          <button
+            class="icon-btn"
+            type="button"
+            aria-label="Очистить поле"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setQuery('')}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        ) : null}
+        <Icon name="chevronDown" size={18} />
+      </div>
+      {open ? (
+        <div class="weapon-combo-list" id={listId} role="listbox" aria-label="Оружие">
+          {matches.length === 0 ? (
+            <div class="weapon-combo-empty">Ничего не найдено. Попробуйте русское или английское название.</div>
+          ) : null}
+          {groups.map((group) => (
+            <div class="weapon-combo-group" key={group.slot}>
+              <div class="weapon-combo-group-label">{group.label}</div>
+              {group.weapons.map((w) => {
+                const idx = indexById.get(w.id) ?? 0;
+                return (
+                  <button
+                    key={w.id}
+                    id={`calc-weapon-opt-${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={selected?.id === w.id}
+                    class={`weapon-combo-option ${idx === active ? 'active' : ''} ${selected?.id === w.id ? 'selected' : ''}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setActive(idx)}
+                    onClick={() => choose(w)}
+                  >
+                    {weaponOptionLabel(w)}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function CalculatorView() {
   const [calc, setCalc] = useState<CalculatorData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -501,16 +678,6 @@ export function CalculatorView() {
     () => (calc && weapon ? arcanesForWeapon(calc.arcanes, weapon) : []),
     [calc, weapon],
   );
-  const filteredWeapons = useMemo(
-    () => (calc ? calc.weapons.filter((w) => slotFilter === 'all' || w.slot === slotFilter) : []),
-    [calc, slotFilter],
-  );
-  const weaponGroups = useMemo(
-    () => SLOT_ORDER
-      .map((slot) => ({ slot, label: SLOT_LABELS[slot], weapons: filteredWeapons.filter((w) => w.slot === slot) }))
-      .filter((g) => g.weapons.length > 0),
-    [filteredWeapons],
-  );
   const slotCounts = useMemo(() => {
     const counts: Record<string, number> = { all: calc?.weapons.length || 0 };
     for (const w of calc?.weapons || []) counts[w.slot] = (counts[w.slot] || 0) + 1;
@@ -551,10 +718,6 @@ export function CalculatorView() {
     setWeaponId(next.id);
     setBuilds((prev) => (prev ? { A: pruneBuild(prev.A, next, calc), B: pruneBuild(prev.B, next, calc) } : prev));
     setPicker(null);
-  };
-  const handleWeaponChange = (id: string) => {
-    const next = calc?.weapons.find((w) => w.id === id);
-    if (next) switchWeapon(next);
   };
   const handleSlotFilter = (filter: SlotFilter) => {
     setSlotFilter(filter);
@@ -633,17 +796,15 @@ export function CalculatorView() {
               </button>
             ))}
           </div>
-          <select id="calc-weapon" class="select" value={weaponId} onChange={(e) => handleWeaponChange((e.currentTarget as HTMLSelectElement).value)}>
-            {weaponGroups.map((group) => (
-              <optgroup key={group.slot} label={group.label}>
-                {group.weapons.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.nameRu}{w.nameRu !== w.name ? ` (${w.name})` : ''}{w.type ? ` · ${typeLabel(w.type)}` : ''}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+          <WeaponCombobox
+            weapons={calc.weapons}
+            selected={weapon}
+            slotFilter={slotFilter}
+            onSelect={(next) => {
+              switchWeapon(next);
+              setSlotFilter(next.slot);
+            }}
+          />
           {weapon ? (
             <div class="weapon-base">
               <span class="muted small">База:</span>

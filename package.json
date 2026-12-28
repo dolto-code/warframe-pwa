@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@11.28.5",
-  "description": "Неофициальный русскоязычный PWA-справочник Warframe: активности, предметы, Прайм Хранилище, маркет, калькулятор и патч-ноуты",
+  "description": "PrimeWiki — неофициальный русскоязычный PWA-справочник Warframe: активности, предметы и способы получения, Прайм Хранилище, маркет, калькулятор и патч-ноуты",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
@@ -13,7 +13,8 @@
     "data": "node scripts/build-data.mjs && node scripts/build-news.mjs",
     "data:refresh": "node scripts/build-data.mjs --refresh && node scripts/build-news.mjs",
     "data:items": "node scripts/build-data.mjs",
-    "data:news": "node scripts/build-news.mjs"
+    "data:news": "node scripts/build-news.mjs",
+    "data:acquisition": "node scripts/build-acquisition.mjs"
   },
   "dependencies": {
     "preact": "^10.29.8"

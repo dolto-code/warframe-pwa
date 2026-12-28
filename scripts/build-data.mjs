@@ -925,7 +925,7 @@ const PRIME_VAULT_MANUAL = [
     nameRu: 'Ошейник кубрау: Каваса Прайм',
     cat: 'companions',
     type: 'Kubrow Attachment',
-    image: null,
+    image: 'https://cdn.warframestat.us/img/KubrowCollarPrimeA.png',
     masteryReq: null,
     marketSlug: null,
     wikiUrl: 'https://wiki.warframe.com/w/Kavasa_Prime_Collar',
@@ -934,6 +934,13 @@ const PRIME_VAULT_MANUAL = [
       'Ошейник, использовавшийся в честь особо преданных кубрау в эпоху Орокин. Отдельной карточки в поиске по предметам пока нет.',
   },
 ];
+
+/** Имя локальной миниатюры Хранилища по URL изображения WFCD. */
+function vaultIconName(image) {
+  const base = String(image || '').split('/').pop() || '';
+  const stem = base.replace(/\.[a-z0-9]+$/i, '');
+  return stem ? `${stem}.webp` : null;
+}
 
 function computeVaultSets(raw) {
   const current = new Set();
@@ -991,6 +998,7 @@ function buildVault(allDetails, buildDate) {
     });
   }
   for (const manual of PRIME_VAULT_MANUAL) items.push({ ...manual });
+  for (const item of items) item.icon = vaultIconName(item.image);
   items.sort((a, b) => a.nameRu.localeCompare(b.nameRu, 'ru'));
 
   const groups = VAULT_GROUPS.map((g) => ({
@@ -1039,7 +1047,7 @@ function buildVault(allDetails, buildDate) {
 // ---------------------------------------------------------------------------
 
 async function main() {
-  console.log('Сборка датасета Warframe-PWA');
+  console.log('Сборка датасета PrimeWiki');
   await ensureDir(DATA_DIR);
   await ensureDir(ITEMS_DIR);
 
@@ -1054,6 +1062,10 @@ async function main() {
   }
   const dropIndex = buildDropIndex(slim);
   const vaultSets = computeVaultSets(raw);
+  // Источники получения (квесты, заказы, торговцы, Додзё, Маркет) — собираются
+  // скриптом scripts/build-acquisition.mjs из официальных патч-ноутов и вики.
+  const acquisitionFile = path.join(ROOT, 'scripts', 'data', 'acquisition.json');
+  const acquisition = (await exists(acquisitionFile)) ? (await readJson(acquisitionFile))?.items || {} : {};
 
   const seen = new Set();
   const indexItems = [];
@@ -1083,6 +1095,7 @@ async function main() {
 
       const detail = buildDetail(item, cat, { ruFull, componentsMap, dropIndex });
       applyVaultStatus(detail, vaultSets);
+      if (acquisition[detail.id]) detail.acquisition = acquisition[detail.id];
       // Search-index record uses short keys to keep the initial payload small.
       const names = {};
       for (const locale of LOCALES) {

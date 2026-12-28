@@ -110,7 +110,7 @@ export function App() {
           <button class="brand" type="button" onClick={() => navigate('activities')} aria-label="На главную — Активности">
             <BrandMark />
             <span class="brand-text">
-              <span class="brand-title">Тэнно<span class="brand-dot">·</span>Справка</span>
+              <span class="brand-title">PrimeWiki</span>
               <span class="brand-sub">неофициальный PWA для Warframe</span>
             </span>
           </button>

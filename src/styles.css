@@ -1194,6 +1194,25 @@ code {
   margin-top: -6px;
 }
 
+.load-more-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 0 2px;
+}
+
+.load-more-btn {
+  min-width: 170px;
+  justify-content: center;
+}
+
+.load-more-done {
+  justify-content: center;
+  padding: 8px 0 2px;
+}
+
 .result-list {
   display: flex;
   flex-direction: column;
@@ -1530,6 +1549,46 @@ code {
   border-color: var(--border);
 }
 
+.acquisition-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acquisition-list li {
+  position: relative;
+  padding: 8px 10px 8px 26px;
+  border-radius: 9px;
+  background: rgba(232, 184, 90, 0.06);
+  border: 1px solid rgba(232, 184, 90, 0.14);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #d6dcf0;
+  overflow-wrap: anywhere;
+}
+
+.acquisition-list li::before {
+  content: '▸';
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  color: var(--gold-strong);
+  font-size: 0.78rem;
+}
+
+.acquisition-source {
+  margin-top: 1px;
+}
+
+.acquisition-source a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--gold-strong);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .drop-place {
   color: #d6dcf0;
   overflow-wrap: anywhere;
@@ -1784,6 +1843,107 @@ code {
 
 .select:focus {
   border-color: rgba(232, 184, 90, 0.55);
+}
+
+.weapon-combo {
+  position: relative;
+}
+
+.weapon-combo-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: #0f1628;
+  transition: border-color 0.15s;
+}
+
+.weapon-combo-input-wrap:focus-within {
+  border-color: rgba(232, 184, 90, 0.6);
+}
+
+.weapon-combo-input-wrap > .icon {
+  color: var(--dim);
+  flex: none;
+}
+
+.weapon-combo-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.9rem;
+  padding: 10px 0;
+}
+
+.weapon-combo-input::placeholder {
+  color: var(--dim);
+}
+
+.weapon-combo-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  max-height: 340px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: #0d1425;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.weapon-combo-group + .weapon-combo-group {
+  margin-top: 4px;
+}
+
+.weapon-combo-group-label {
+  padding: 7px 9px 3px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.weapon-combo-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #d6dcf0;
+  font-size: 0.84rem;
+  text-align: left;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.weapon-combo-option:hover,
+.weapon-combo-option.active {
+  background: rgba(232, 184, 90, 0.13);
+  color: var(--text);
+}
+
+.weapon-combo-option.selected {
+  color: var(--gold-strong);
+}
+
+.weapon-combo-empty {
+  padding: 12px 10px;
+  color: var(--muted);
+  font-size: 0.84rem;
 }
 
 .weapon-base {

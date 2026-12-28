@@ -199,7 +199,7 @@ function listenOn(port, attemptsLeft) {
   server.listen(port, '127.0.0.1', () => {
     const url = `http://127.0.0.1:${port}/`;
     console.log('');
-    console.log('  Тэнно·Справка запущена.');
+  console.log('  PrimeWiki запущена.');
     console.log(`  Адрес: ${url}`);
     console.log('');
     console.log('  Не закрывай это окно, пока пользуешься приложением.');

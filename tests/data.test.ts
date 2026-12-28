@@ -297,4 +297,83 @@ describe('Прайм Хранилище', () => {
     expect(detailByName.get('Excalibur Prime')?.formerVaulted).toBeFalsy();
     expect(detailByName.get('Braton Prime')?.vaulted).toBeFalsy();
   });
+
+  it('у каждого предмета Хранилища есть локальная картинка', () => {
+    for (const item of vault.items) {
+      expect(item.icon, item.name).toMatch(/^[A-Za-z0-9_-]+\.webp$/);
+      const file = path.join(root, 'public', 'vault-icons', item.icon!);
+      expect(fs.existsSync(file), file).toBe(true);
+      expect(fs.statSync(file).size).toBeGreaterThan(500);
+    }
+    // Каваса раньше оставалась без изображения — теперь есть и внешняя, и локальная.
+    const kavasa = vault.items.find((i) => i.name === 'Kavasa Prime Kubrow Collar');
+    expect(kavasa?.image).toBeTruthy();
+    expect(kavasa?.icon).toBe('KubrowCollarPrimeA.webp');
+    expect(fs.statSync(path.join(root, 'public', 'data', 'vault.json')).size).toBeGreaterThan(1000);
+  });
+});
+
+describe('источники получения предметов', () => {
+  const acquisitionFile = path.join(root, 'scripts', 'data', 'acquisition.json');
+  const acquisition = (
+    JSON.parse(fs.readFileSync(acquisitionFile, 'utf8')) as {
+      items: Record<string, { lines: string[]; source?: { label: string; url: string } }>;
+    }
+  ).items;
+  const everyDetail = [
+    ...allItemDetails,
+    ...mods,
+    ...arcanes,
+    ...readData<ItemDetail[]>('items/resources.json'),
+    ...readData<ItemDetail[]>('items/gear.json'),
+  ];
+  const everyByName = new Map(everyDetail.map((d) => [d.name, d]));
+  const byName = (name: string) => everyByName.get(name);
+
+  it('покрыты варфреймы, которые не выпадают из обычных миссий', () => {
+    const noDrops = warframes.filter((w) => w.drops.length === 0);
+    expect(noDrops.length).toBeGreaterThanOrEqual(14);
+    for (const w of noDrops) {
+      expect(w.acquisition?.lines.length, w.name).toBeGreaterThan(0);
+    }
+    expect(byName('Brysko')?.acquisition?.lines.join(' ')).toMatch(/Tau/);
+    expect(byName('Brysko')?.acquisition?.lines.join(' ')).toMatch(/Форнакс/);
+    expect(byName('Excalibur Umbra')?.acquisition?.lines.join(' ')).toMatch(/Жертва/);
+    expect(byName('Kullervo')?.acquisition?.lines.join(' ')).toMatch(/Дувири/);
+    expect(byName('Voidrig')?.acquisition?.lines.join(' ')).toMatch(/Сердце Деймоса/);
+    expect(byName('Grendel')?.acquisition?.lines.join(' ')).toMatch(/Европ/);
+  });
+
+  it('квестовые и особые предметы получили понятное описание', () => {
+    expect(byName('Skiajati')?.acquisition?.lines.join(' ')).toMatch(/Жертва/);
+    expect(byName('Laika')?.acquisition?.lines.join(' ')).toMatch(/Бриско/);
+    expect(byName('Arcane Transposition')?.acquisition?.lines.join(' ')).toMatch(/Форнакс/);
+    expect(byName('Chimeric Distillate')?.acquisition?.lines.join(' ')).toMatch(/Форнакс/);
+    expect(byName('Kinbound Hornet Strike')?.acquisition?.lines.join(' ')).toMatch(/Constellations/);
+    expect(byName('Nunchasa')?.acquisition?.lines.join(' ')).toMatch(/Мелик/);
+    expect(byName('Amprex')?.acquisition?.lines.join(' ')).toMatch(/Лаборатории/);
+    expect(byName('Dex Sybaris')?.acquisition?.lines.join(' ')).toMatch(/годовщин/);
+    expect(byName('Orion & Sirius')?.acquisition?.lines.join(' ')).toMatch(/Constellations/);
+  });
+
+  it('записи валидны: id существуют, строки и ссылки на месте', () => {
+    const ids = new Set(index.map((i) => i.id));
+    const entries = Object.entries(acquisition);
+    expect(entries.length).toBeGreaterThanOrEqual(600);
+    for (const [id, info] of entries) {
+      expect(ids.has(id), id).toBe(true);
+      expect(Array.isArray(info.lines), id).toBe(true);
+      expect(info.lines.length, id).toBeGreaterThan(0);
+      expect(info.lines.length, id).toBeLessThanOrEqual(4);
+      for (const line of info.lines) {
+        expect(typeof line).toBe('string');
+        expect(line.trim().length, id).toBeGreaterThan(5);
+        expect(line.length, id).toBeLessThanOrEqual(285);
+      }
+      if (info.source) {
+        expect(info.source.label).toBeTruthy();
+        expect(info.source.url).toMatch(/^https:\/\//);
+      }
+    }
+  });
 });

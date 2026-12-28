@@ -68,6 +68,12 @@ export interface DropEntry {
   chance: number;
 }
 
+export interface AcquisitionInfo {
+  /** Короткие пояснения: квест, заказы, торговец, Додзё, Маркет и т.п. */
+  lines: string[];
+  source?: { label: string; url: string };
+}
+
 export interface ItemDetail {
   id: string;
   name: string;
@@ -96,6 +102,8 @@ export interface ItemDetail {
   recipe?: { name: string; count: number }[];
   drops: DropEntry[];
   dropTotal: number;
+  /** Как получить предмет, если он не выпадает из обычных таблиц дропа. */
+  acquisition?: AcquisitionInfo;
 }
 
 export interface PatchNoteSection {
@@ -322,6 +330,8 @@ export interface VaultItem {
   cat: string;
   type: string | null;
   image: string | null;
+  /** Локальная миниатюра в public/vault-icons (файл .webp). */
+  icon?: string | null;
   masteryReq: number | null;
   marketSlug: string | null;
   wikiUrl: string | null;

@@ -13,6 +13,13 @@ interface Props {
   onOpenMarket: (seed: { name: string; nameRu: string }) => void;
 }
 
+const VAULT_ICON_BASE = `${import.meta.env.BASE_URL}vault-icons/`;
+
+/** Локальная миниатюра (быстро и без внешнего CDN); внешний image — запасной вариант. */
+function vaultThumb(item: VaultItem): string | null {
+  return item.icon ? `${VAULT_ICON_BASE}${item.icon}` : item.image;
+}
+
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -123,7 +130,7 @@ export function VaultView({ onOpenMarket }: Props) {
           tradable: null,
           isPrime: true,
           vaulted: true,
-          image: item.image,
+          image: vaultThumb(item),
           description: item.descriptionRu || '',
           marketSlug: item.marketSlug,
           wikiUrl: item.wikiUrl || undefined,
@@ -134,7 +141,7 @@ export function VaultView({ onOpenMarket }: Props) {
         const items = await loadCategoryItems(item.cat);
         const found = items.get(item.id);
         if (!found) throw new Error('Предмет не найден в локальной базе');
-        setDetail(found);
+        setDetail({ ...found, image: vaultThumb(item) || found.image });
       }
     } catch (err) {
       setDetailError(err instanceof Error ? err.message : 'Ошибка загрузки карточки');
@@ -152,6 +159,7 @@ export function VaultView({ onOpenMarket }: Props) {
       cat: item.cat,
       type: item.type,
       image: null,
+      icon: data?.items.find((i) => i.name === item.name)?.icon || null,
       masteryReq: null,
       marketSlug: null,
       wikiUrl: null,
@@ -242,11 +250,10 @@ export function VaultView({ onOpenMarket }: Props) {
               <button key={item.id} type="button" class="vault-rotation-item" onClick={() => void openItem(item)}>
                 <span class="vault-rotation-thumb">
                   <span class="vault-card-letter">{item.nameRu.slice(0, 1)}</span>
-                  {item.image ? (
+                  {vaultThumb(item) ? (
                     <img
-                      src={item.image}
+                      src={vaultThumb(item) || undefined}
                       alt=""
-                      loading="lazy"
                       decoding="async"
                       onError={(e) => {
                         (e.currentTarget as HTMLImageElement).style.display = 'none';
@@ -355,11 +362,10 @@ export function VaultView({ onOpenMarket }: Props) {
                     <button key={item.id} type="button" class="vault-card" onClick={() => void openItem(item)}>
                       <span class="vault-card-thumb">
                         <span class="vault-card-letter">{item.nameRu.slice(0, 1)}</span>
-                        {item.image ? (
+                        {vaultThumb(item) ? (
                           <img
-                            src={item.image}
+                            src={vaultThumb(item) || undefined}
                             alt=""
-                            loading="lazy"
                             decoding="async"
                             onError={(e) => {
                               (e.currentTarget as HTMLImageElement).style.display = 'none';
