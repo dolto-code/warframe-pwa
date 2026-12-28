@@ -1,0 +1,12 @@
+name = "wf-market-proxy"
+main = "index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[vars]
+# Для продакшена лучше сузить до своего origin, например:
+# ALLOWED_ORIGINS = "https://username.github.io"
+ALLOWED_ORIGINS = "*"
+LANGUAGE = "ru"
+PLATFORM = "pc"
+CROSSPLAY = "true"

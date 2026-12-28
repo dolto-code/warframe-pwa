@@ -1,0 +1,9 @@
+node_modules/
+.cache/
+.pnpm-store/
+.pnpm-store-wf/
+*.log
+inspect*.txt
+.DS_Store
+.env
+.env.local
