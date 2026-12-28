@@ -8,6 +8,7 @@ import type {
   Meta,
   PatchNotesData,
   SearchIndexItem,
+  VaultData,
 } from './types';
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -22,6 +23,7 @@ let metaPromise: Promise<Meta> | null = null;
 let indexPromise: Promise<SearchIndexItem[]> | null = null;
 let calcPromise: Promise<CalculatorData> | null = null;
 let newsPromise: Promise<PatchNotesData> | null = null;
+let vaultPromise: Promise<VaultData> | null = null;
 const categoryPromises = new Map<string, Promise<Map<string, ItemDetail>>>();
 
 export function loadMeta(): Promise<Meta> {
@@ -64,6 +66,16 @@ export function loadPatchNotes(): Promise<PatchNotesData> {
     });
   }
   return newsPromise;
+}
+
+export function loadVault(): Promise<VaultData> {
+  if (!vaultPromise) {
+    vaultPromise = getJson<VaultData>('vault.json').catch((err) => {
+      vaultPromise = null;
+      throw err;
+    });
+  }
+  return vaultPromise;
 }
 
 export function loadCategoryItems(slug: string): Promise<Map<string, ItemDetail>> {
@@ -220,5 +232,6 @@ export function clearDataCachesMemory(): void {
   indexPromise = null;
   calcPromise = null;
   newsPromise = null;
+  vaultPromise = null;
   categoryPromises.clear();
 }

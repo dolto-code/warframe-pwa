@@ -5,11 +5,13 @@ import { SearchView } from './components/SearchView';
 import { MarketView } from './components/MarketView';
 import { CalculatorView } from './components/CalculatorView';
 import { PatchesView } from './components/PatchesView';
+import { VaultView } from './components/VaultView';
 import { Icon } from './components/Icon';
 
 const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'activities', label: 'Активности', icon: 'activity' },
   { id: 'search', label: 'Поиск', icon: 'search' },
+  { id: 'vault', label: 'Хранилище', icon: 'vault' },
   { id: 'market', label: 'Маркет', icon: 'tag' },
   { id: 'calculator', label: 'Калькулятор', icon: 'calculator' },
   { id: 'patches', label: 'Патчи', icon: 'news' },
@@ -138,6 +140,7 @@ export function App() {
       <main class="main">
         {tab === 'activities' ? <ActivitiesView /> : null}
         {tab === 'search' ? <SearchView onOpenMarket={openMarket} /> : null}
+        {tab === 'vault' ? <VaultView onOpenMarket={openMarket} /> : null}
         {tab === 'market' ? <MarketView seed={marketSeed} onSeedHandled={() => setMarketSeed(null)} /> : null}
         {tab === 'calculator' ? <CalculatorView /> : null}
         {tab === 'patches' ? <PatchesView /> : null}

@@ -132,13 +132,20 @@ export function collectEffects(
 
     const cond = mod.conditional;
     if (!cond) continue;
+    const stacks = clamp(build.condStacks[modId] ?? 0, 0, cond.maxStacks);
+    const statuses = clamp(build.statusCount ?? 0, 0, cond.maxStatuses ?? 5);
     if (cond.kind === 'multishotPerStack') {
-      const stacks = clamp(build.condStacks[modId] ?? 0, 0, cond.maxStacks);
       addNumber(effects, 'multishot', (cond.perStack || 0) * stacks);
     } else if (cond.kind === 'damagePerStatusStack') {
-      const stacks = clamp(build.condStacks[modId] ?? 0, 0, cond.maxStacks);
-      const statuses = clamp(build.aptitudeStatuses ?? 0, 0, cond.maxStatuses ?? 5);
       addNumber(effects, 'damage', (cond.perStatus || 0) * stacks * statuses);
+    } else if (cond.kind === 'damagePerStatus') {
+      addNumber(effects, 'damage', (cond.perStatus || 0) * statuses);
+    } else if (cond.kind === 'critDamagePerStack') {
+      addNumber(effects, 'critDamage', (cond.perStack || 0) * stacks);
+    } else if (cond.kind === 'damageFlat') {
+      addNumber(effects, 'damage', (cond.perStack || 0) * stacks);
+    } else if (cond.kind === 'multishotFlat') {
+      addNumber(effects, 'multishot', (cond.perStack || 0) * stacks);
     }
   }
 
@@ -152,6 +159,12 @@ export function collectEffects(
       } else if (cond.kind === 'critDamageAndMultishotPerStack') {
         addNumber(effects, 'critDamage', (cond.critDamagePerStack || 0) * stacks);
         addNumber(effects, 'multishot', (cond.multishotPerStack || 0) * stacks);
+      } else if (cond.kind === 'multishotPerStack') {
+        addNumber(effects, 'multishot', (cond.perStack || 0) * stacks);
+      } else if (cond.kind === 'damageFlat') {
+        addNumber(effects, 'damage', (cond.perStack || 0) * stacks);
+      } else if (cond.kind === 'multishotFlat') {
+        addNumber(effects, 'multishot', (cond.perStack || 0) * stacks);
       }
     }
   }
@@ -160,10 +173,12 @@ export function collectEffects(
 }
 
 /**
- * Упрощённая, но прозрачная модель прямого урона винтовок:
+ * Упрощённая, но прозрачная модель прямого урона оружия:
  *  - база + физические/элементальные моды → (1 + бонус урона) → × мультишот;
  *  - средний крит: 1 + шанс крита × (множитель − 1);
  *  - фракционные множители Damage 3.0 и броня врага: DR = 90% × √(броня / 2700).
+ *  - для ближнего боя: мультишот = 1, перезарядка не учитывается (устойчивый DPS = залповый),
+ *    «скорострельность» — базовая скорость атаки оружия с учётом модов.
  */
 export function computeBuild(
   weapon: CalcWeapon,
@@ -221,8 +236,9 @@ export function computeBuild(
     finalTypes.set(type, (finalTypes.get(type) || 0) + value);
   }
 
+  const isMelee = weapon.slot === 'melee';
   const damageMult = Math.max(0, 1 + (effects.damage || 0));
-  const multishot = Math.max(0, weapon.multishot * (1 + (effects.multishot || 0)));
+  const multishot = isMelee ? 1 : Math.max(0, (weapon.multishot || 1) * (1 + (effects.multishot || 0)));
   const critChance = Math.max(0, weapon.critChance * (1 + (effects.critChance || 0)));
   const critMult = Math.max(1, weapon.critMult * (1 + (effects.critDamage || 0)));
   const critAvgMult = 1 + critChance * (critMult - 1);
@@ -247,11 +263,15 @@ export function computeBuild(
   const avgShot = effectivePerShotNoCrit * critAvgMult;
   const rawAvgShot = rawPerShotNoCrit * critAvgMult;
   const burstDps = avgShot * fireRate;
-  const magazine = Math.max(1, weapon.magazine);
-  const reload = Math.max(0, weapon.reload);
-  const shootingTime = magazine / fireRate;
-  const proportion = shootingTime / (shootingTime + reload);
-  const sustainedDps = burstDps * proportion;
+  const isReloadable = !isMelee && weapon.magazine != null && weapon.reload != null;
+  const magazine = isReloadable ? Math.max(1, weapon.magazine as number) : 0;
+  const reload = isReloadable ? Math.max(0, weapon.reload as number) : 0;
+  let sustainedDps = burstDps;
+  if (isReloadable) {
+    const shootingTime = magazine / fireRate;
+    const proportion = shootingTime / (shootingTime + reload);
+    sustainedDps = burstDps * proportion;
+  }
 
   return {
     rawAvgShot,
@@ -278,14 +298,14 @@ export function computeBuild(
 const primarySet = new Set<string>(PRIMARY_ELEMENTS);
 
 /** Форматирование эффекта мода в краткую строку для UI. */
-export function summarizeEffects(effects: Effects): string {
+export function summarizeEffects(effects: Effects, isMelee = false): string {
   const parts: string[] = [];
   const pct = (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 1000) / 10}%`;
   if (effects.damage) parts.push(`${pct(effects.damage)} урона`);
   if (effects.multishot) parts.push(`${pct(effects.multishot)} мультишота`);
   if (effects.critChance) parts.push(`${pct(effects.critChance)} шанса крита`);
   if (effects.critDamage) parts.push(`${pct(effects.critDamage)} крит. урона`);
-  if (effects.fireRate) parts.push(`${pct(effects.fireRate)} скорости стрельбы`);
+  if (effects.fireRate) parts.push(`${pct(effects.fireRate)} ${isMelee ? 'скорости атаки' : 'скорости стрельбы'}`);
   for (const [k, v] of Object.entries(effects.element || {})) {
     if (v) parts.push(`${pct(v)} ${ELEMENT_RU[k] || k}`);
   }

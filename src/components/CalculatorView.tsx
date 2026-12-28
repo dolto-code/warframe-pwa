@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { BuildResult } from '../lib/calc/engine';
 import { arcanesToMap, computeBuild, modsToMap, summarizeEffects } from '../lib/calc/engine';
+import { arcanesForWeapon, modsForWeapon, SLOT_LABELS, SLOT_ORDER } from '../lib/calc/compat';
 import { ARMOR_PRESETS, FACTIONS, enemyDamageReduction } from '../lib/calc/factions';
 import { loadCalculator } from '../lib/data';
 import { fmtInt, fmtNum, fmtPercent } from '../lib/format';
-import { elementLabel } from '../lib/labels';
+import { elementLabel, typeLabel } from '../lib/labels';
 import { normalizeText } from '../lib/search';
 import type { BuildState, CalcArcane, CalcMod, CalcWeapon, CalculatorData, TargetState } from '../lib/types';
 import { Icon } from './Icon';
 
 const MAX_MODS = 8;
+const SAMPLE_WEAPON = 'Braton Prime';
 const SAMPLE_MODS = ['Serration', 'Split Chamber', 'Point Strike', 'Vital Sense', 'Infected Clip', 'Cryo Rounds'];
+const VIEW_SUB = 'Основное и вторичное оружие, ближний бой: прямой урон, криты, стихии, броня и фракции';
+
+type Slot = CalcWeapon['slot'];
+type SlotFilter = 'all' | Slot;
 
 function emptyBuild(): BuildState {
-  return { modIds: [], arcaneId: null, arcaneStacks: 0, condStacks: {}, aptitudeStatuses: 0 };
+  return { modIds: [], arcaneId: null, arcaneStacks: 0, condStacks: {}, statusCount: 0 };
 }
 
 function cloneBuild(build: BuildState): BuildState {
@@ -22,21 +28,42 @@ function cloneBuild(build: BuildState): BuildState {
     arcaneId: build.arcaneId,
     arcaneStacks: build.arcaneStacks,
     condStacks: { ...build.condStacks },
-    aptitudeStatuses: build.aptitudeStatuses,
+    statusCount: build.statusCount,
   };
 }
 
-function sampleBuild(calc: CalculatorData): BuildState {
+function sampleBuild(calc: CalculatorData, weapon: CalcWeapon): BuildState {
+  const allowed = new Set(modsForWeapon(calc.mods, weapon).map((m) => m.id));
   const modIds = SAMPLE_MODS.map((name) => calc.mods.find((m) => m.name === name)?.id)
-    .filter((id): id is string => Boolean(id))
+    .filter((id): id is string => Boolean(id && allowed.has(id)))
     .slice(0, MAX_MODS);
-  const arcane = calc.arcanes.find((a) => a.name === 'Primary Merciless');
+  const arcanes = arcanesForWeapon(calc.arcanes, weapon);
+  const arcane = arcanes.find((a) => a.name === 'Primary Merciless') || arcanes[0];
   return {
     modIds,
     arcaneId: arcane?.id || null,
     arcaneStacks: 0,
     condStacks: {},
-    aptitudeStatuses: 0,
+    statusCount: 0,
+  };
+}
+
+/** Убирает из билда моды и аркан, несовместимые с выбранным оружием. */
+function pruneBuild(build: BuildState, weapon: CalcWeapon, calc: CalculatorData): BuildState {
+  const allowedMods = new Set(modsForWeapon(calc.mods, weapon).map((m) => m.id));
+  const allowedArcanes = new Set(arcanesForWeapon(calc.arcanes, weapon).map((a) => a.id));
+  const modIds = build.modIds.filter((id) => allowedMods.has(id));
+  const condStacks: Record<string, number> = {};
+  for (const id of modIds) {
+    if (build.condStacks[id] != null) condStacks[id] = build.condStacks[id];
+  }
+  const arcaneId = build.arcaneId && allowedArcanes.has(build.arcaneId) ? build.arcaneId : null;
+  return {
+    modIds,
+    arcaneId,
+    arcaneStacks: arcaneId ? build.arcaneStacks : 0,
+    condStacks,
+    statusCount: build.statusCount,
   };
 }
 
@@ -53,8 +80,8 @@ function fmtDelta(current: number, base: number): { text: string; tone: 'good' |
   return { text: `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`, tone: pct > 0 ? 'good' : 'bad' };
 }
 
-function EffectChips({ mod }: { mod: CalcMod }) {
-  const summary = summarizeEffects(mod.effects);
+function EffectChips({ mod, isMelee }: { mod: CalcMod; isMelee: boolean }) {
+  const summary = summarizeEffects(mod.effects, isMelee);
   return (
     <span class="mod-effect-summary">
       {summary || '—'}
@@ -66,13 +93,17 @@ function EffectChips({ mod }: { mod: CalcMod }) {
 function ModPicker({
   buildKey,
   build,
-  calc,
+  mods,
+  weaponName,
+  isMelee,
   onAdd,
   onClose,
 }: {
   buildKey: 'A' | 'B';
   build: BuildState;
-  calc: CalculatorData;
+  mods: CalcMod[];
+  weaponName: string;
+  isMelee: boolean;
   onAdd: (modId: string) => void;
   onClose: () => void;
 }) {
@@ -95,7 +126,7 @@ function ModPicker({
 
   const list = useMemo(() => {
     const q = normalizeText(query);
-    return calc.mods
+    return mods
       .filter((m) => !selected.has(m.id))
       .filter((m) => {
         if (!q) return true;
@@ -103,7 +134,7 @@ function ModPicker({
         return q.split(' ').every((t) => hay.includes(t));
       })
       .sort((a, b) => a.nameRu.localeCompare(b.nameRu, 'ru'));
-  }, [calc.mods, query, selected]);
+  }, [mods, query, selected]);
 
   return (
     <div class="modal-backdrop" role="presentation" onClick={onClose}>
@@ -111,7 +142,9 @@ function ModPicker({
         <div class="modal-head">
           <div class="modal-heading">
             <h2>Добавить мод · билд {buildKey}</h2>
-            <div class="muted small">Слотов: {build.modIds.length}/{MAX_MODS}. Моды — максимального ранга; эффекты считаются по данным WFCD.</div>
+            <div class="muted small">
+              Слотов: {build.modIds.length}/{MAX_MODS}. Моды — максимального ранга; показаны совместимые с «{weaponName}».
+            </div>
           </div>
           <button class="icon-btn" type="button" onClick={onClose} aria-label="Закрыть"><Icon name="close" size={20} /></button>
         </div>
@@ -140,7 +173,7 @@ function ModPicker({
                     <span class="picker-main">
                       <span class="result-name">{mod.nameRu}</span>
                       <span class="result-latin">{mod.name}</span>
-                      <EffectChips mod={mod} />
+                      <EffectChips mod={mod} isMelee={isMelee} />
                     </span>
                     <span class="picker-add"><Icon name="plus" size={16} /> Добавить</span>
                   </button>
@@ -159,9 +192,10 @@ function BuildCard({
   build,
   result,
   target,
-  calc,
+  weapon,
   modsById,
   arcanesById,
+  availableArcanes,
   onChange,
   onPicker,
   onCopy,
@@ -171,9 +205,10 @@ function BuildCard({
   build: BuildState;
   result: BuildResult | null;
   target: TargetState;
-  calc: CalculatorData;
+  weapon: CalcWeapon;
   modsById: Map<string, CalcMod>;
   arcanesById: Map<string, CalcArcane>;
+  availableArcanes: CalcArcane[];
   onChange: (next: BuildState) => void;
   onPicker: () => void;
   onCopy: () => void;
@@ -181,6 +216,10 @@ function BuildCard({
 }) {
   const arcane = build.arcaneId ? arcanesById.get(build.arcaneId) || null : null;
   const selectedMods = build.modIds.map((id) => modsById.get(id)).filter((m): m is CalcMod => Boolean(m));
+  const isMelee = weapon.slot === 'melee';
+  const speedLabel = isMelee ? 'Скорость атаки' : 'Скорострельность';
+  const hitLabel = isMelee ? 'удар' : 'выстрел';
+  const hitLabelCap = isMelee ? 'Удар' : 'Выстрел';
 
   const setCond = (modId: string, stacks: number) => {
     onChange({ ...build, condStacks: { ...build.condStacks, [modId]: stacks } });
@@ -219,9 +258,9 @@ function BuildCard({
           </div>
           <div class="dps-secondary">
             <div><span>Залп</span><b>{dps(result.burstDps)}</b></div>
-            <div><span>Выстрел</span><b>{dps(result.avgShot)}</b></div>
+            <div><span>{hitLabelCap}</span><b>{dps(result.avgShot)}</b></div>
             <div><span>Крит</span><b>{fmtPercent(result.critChance * 100, 1)} × {fmtNum(result.critMult, 2)}</b></div>
-            <div><span>Мультишот</span><b>{fmtNum(result.multishot, 2)}</b></div>
+            {isMelee ? null : <div><span>Мультишот</span><b>{fmtNum(result.multishot, 2)}</b></div>}
           </div>
         </div>
       ) : null}
@@ -242,7 +281,7 @@ function BuildCard({
                 <div class="selected-mod-top">
                   <div>
                     <div class="selected-mod-name">{mod.nameRu}</div>
-                    <div class="muted small">{mod.name} · {mod.drain ?? '—'} ед. · {summarizeEffects(mod.effects) || '—'}</div>
+                    <div class="muted small">{mod.name} · {mod.drain ?? '—'} ед. · {summarizeEffects(mod.effects, isMelee) || '—'}</div>
                   </div>
                   <button type="button" class="icon-btn small" aria-label={`Убрать ${mod.nameRu}`} onClick={() => removeMod(mod.id)}>
                     <Icon name="close" size={15} />
@@ -251,8 +290,8 @@ function BuildCard({
                 {mod.conditional ? (
                   <div class="cond-box">
                     <div class="cond-label">{mod.conditional.label}</div>
-                    {mod.conditional.kind === 'damagePerStatusStack' ? (
-                      <div class="cond-controls">
+                    <div class="cond-controls">
+                      {mod.conditional.kind !== 'damagePerStatus' ? (
                         <label>
                           <span>Стаки: <b>{build.condStacks[mod.id] ?? 0}</b> / {mod.conditional.maxStacks}</span>
                           <input
@@ -264,33 +303,21 @@ function BuildCard({
                             onInput={(e) => setCond(mod.id, Number((e.currentTarget as HTMLInputElement).value))}
                           />
                         </label>
+                      ) : null}
+                      {mod.conditional.kind === 'damagePerStatusStack' || mod.conditional.kind === 'damagePerStatus' ? (
                         <label>
-                          <span>Типов статусов на цели: <b>{build.aptitudeStatuses}</b> / {mod.conditional.maxStatuses ?? 5}</span>
+                          <span>Типов статусов на цели: <b>{build.statusCount}</b> / {mod.conditional.maxStatuses ?? 5}</span>
                           <input
                             type="range"
                             min={0}
                             max={mod.conditional.maxStatuses ?? 5}
                             step={1}
-                            value={build.aptitudeStatuses}
-                            onInput={(e) => onChange({ ...build, aptitudeStatuses: Number((e.currentTarget as HTMLInputElement).value) })}
+                            value={build.statusCount}
+                            onInput={(e) => onChange({ ...build, statusCount: Number((e.currentTarget as HTMLInputElement).value) })}
                           />
                         </label>
-                      </div>
-                    ) : (
-                      <div class="cond-controls">
-                        <label>
-                          <span>Стаки: <b>{build.condStacks[mod.id] ?? 0}</b> / {mod.conditional.maxStacks}</span>
-                          <input
-                            type="range"
-                            min={0}
-                            max={mod.conditional.maxStacks}
-                            step={1}
-                            value={build.condStacks[mod.id] ?? 0}
-                            onInput={(e) => setCond(mod.id, Number((e.currentTarget as HTMLInputElement).value))}
-                          />
-                        </label>
-                      </div>
-                    )}
+                      ) : null}
+                    </div>
                   </div>
                 ) : null}
               </li>
@@ -303,38 +330,44 @@ function BuildCard({
         <div class="build-section-head">
           <h3>Аркан</h3>
         </div>
-        <select
-          class="select"
-          value={build.arcaneId || ''}
-          onChange={(e) => {
-            const id = (e.currentTarget as HTMLSelectElement).value || null;
-            onChange({ ...build, arcaneId: id, arcaneStacks: 0 });
-          }}
-          aria-label={`Аркан билда ${label}`}
-        >
-          <option value="">Без аркана</option>
-          {calc.arcanes.map((a) => (
-            <option key={a.id} value={a.id}>{a.nameRu} ({a.name})</option>
-          ))}
-        </select>
-        {arcane ? (
-          <div class="cond-box">
-            <div class="cond-label">{arcane.conditional.label}</div>
-            <div class="cond-controls">
-              <label>
-                <span>Стаки: <b>{build.arcaneStacks}</b> / {arcane.conditional.maxStacks}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={arcane.conditional.maxStacks}
-                  step={1}
-                  value={build.arcaneStacks}
-                  onInput={(e) => onChange({ ...build, arcaneStacks: Number((e.currentTarget as HTMLInputElement).value) })}
-                />
-              </label>
-            </div>
-          </div>
-        ) : null}
+        {availableArcanes.length > 0 ? (
+          <>
+            <select
+              class="select"
+              value={build.arcaneId || ''}
+              onChange={(e) => {
+                const id = (e.currentTarget as HTMLSelectElement).value || null;
+                onChange({ ...build, arcaneId: id, arcaneStacks: 0 });
+              }}
+              aria-label={`Аркан билда ${label}`}
+            >
+              <option value="">Без аркана</option>
+              {availableArcanes.map((a) => (
+                <option key={a.id} value={a.id}>{a.nameRu} ({a.name})</option>
+              ))}
+            </select>
+            {arcane ? (
+              <div class="cond-box">
+                <div class="cond-label">{arcane.conditional.label}</div>
+                <div class="cond-controls">
+                  <label>
+                    <span>Стаки: <b>{build.arcaneStacks}</b> / {arcane.conditional.maxStacks}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={arcane.conditional.maxStacks}
+                      step={1}
+                      value={build.arcaneStacks}
+                      onInput={(e) => onChange({ ...build, arcaneStacks: Number((e.currentTarget as HTMLInputElement).value) })}
+                    />
+                  </label>
+                </div>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <p class="muted small">Для этого класса оружия арканы в v1 не учитываются.</p>
+        )}
       </div>
 
       {result ? (
@@ -343,16 +376,16 @@ function BuildCard({
           <div class="breakdown-grid">
             <div class="breakdown-stats">
               <div><span>Бонус урона от модов/арканов</span><b>{fmtPercent(result.damageBonus * 100, 1)}</b></div>
-              <div><span>Скорострельность</span><b>{fmtNum(result.fireRate, 2)} /с</b></div>
+              <div><span>{speedLabel}</span><b>{fmtNum(result.fireRate, 2)} /с</b></div>
               <div><span>Средний крит-множитель</span><b>×{fmtNum(result.critAvgMult, 3)}</b></div>
               <div><span>Снижение урона бронёй</span><b>{fmtPercent(result.armorDr * 100, 1)}</b></div>
               <div><span>Бонус по фракции</span><b>{fmtPercent(result.factionBonus * 100, 1)}</b></div>
-              <div><span>До защиты (средний выстрел)</span><b>{fmtNum(result.rawAvgShot, 1)}</b></div>
+              <div><span>До защиты (средний {hitLabel})</span><b>{fmtNum(result.rawAvgShot, 1)}</b></div>
               <div><span>Цель</span><b>{FACTIONS.find((f) => f.id === target.faction)?.label || target.faction} · броня {fmtInt(target.armor)}</b></div>
             </div>
             <table class="breakdown-table">
               <thead>
-                <tr><th>Тип</th><th>За выстрел</th><th>Множ. фракции</th><th>С защитой</th></tr>
+                <tr><th>Тип</th><th>За {hitLabel}</th><th>Множ. фракции</th><th>С защитой</th></tr>
               </thead>
               <tbody>
                 {result.types.map((t) => (
@@ -372,16 +405,17 @@ function BuildCard({
   );
 }
 
-function CompareTable({ a, b }: { a: BuildResult; b: BuildResult }) {
+function CompareTable({ a, b, isMelee }: { a: BuildResult; b: BuildResult; isMelee: boolean }) {
+  const hitLabel = isMelee ? 'удар' : 'выстрел';
   const rows: { label: string; valueA: string; valueB: string; rawA: number; rawB: number; delta?: boolean }[] = [
     { label: 'Устойчивый DPS', valueA: dps(a.sustainedDps), valueB: dps(b.sustainedDps), rawA: a.sustainedDps, rawB: b.sustainedDps, delta: true },
-    { label: 'Залповый DPS', valueA: dps(a.burstDps), valueB: dps(b.burstDps), rawA: a.burstDps, rawB: b.burstDps, delta: true },
-    { label: 'Средний урон за выстрел', valueA: fmtNum(a.avgShot, 1), valueB: fmtNum(b.avgShot, 1), rawA: a.avgShot, rawB: b.avgShot, delta: true },
-    { label: 'Урон за выстрел до защиты', valueA: fmtNum(a.rawAvgShot, 1), valueB: fmtNum(b.rawAvgShot, 1), rawA: a.rawAvgShot, rawB: b.rawAvgShot, delta: true },
+    { label: isMelee ? 'Мгновенный DPS' : 'Залповый DPS', valueA: dps(a.burstDps), valueB: dps(b.burstDps), rawA: a.burstDps, rawB: b.burstDps, delta: true },
+    { label: `Средний урон за ${hitLabel}`, valueA: fmtNum(a.avgShot, 1), valueB: fmtNum(b.avgShot, 1), rawA: a.avgShot, rawB: b.avgShot, delta: true },
+    { label: `Урон за ${hitLabel} до защиты`, valueA: fmtNum(a.rawAvgShot, 1), valueB: fmtNum(b.rawAvgShot, 1), rawA: a.rawAvgShot, rawB: b.rawAvgShot, delta: true },
     { label: 'Шанс крита', valueA: fmtPercent(a.critChance * 100, 1), valueB: fmtPercent(b.critChance * 100, 1), rawA: a.critChance, rawB: b.critChance },
     { label: 'Множитель крита', valueA: `×${fmtNum(a.critMult, 2)}`, valueB: `×${fmtNum(b.critMult, 2)}`, rawA: a.critMult, rawB: b.critMult, delta: true },
-    { label: 'Мультишот', valueA: fmtNum(a.multishot, 2), valueB: fmtNum(b.multishot, 2), rawA: a.multishot, rawB: b.multishot, delta: true },
-    { label: 'Скорострельность', valueA: `${fmtNum(a.fireRate, 2)} /с`, valueB: `${fmtNum(b.fireRate, 2)} /с`, rawA: a.fireRate, rawB: b.fireRate, delta: true },
+    ...(isMelee ? [] : [{ label: 'Мультишот', valueA: fmtNum(a.multishot, 2), valueB: fmtNum(b.multishot, 2), rawA: a.multishot, rawB: b.multishot, delta: true }]),
+    { label: isMelee ? 'Скорость атаки' : 'Скорострельность', valueA: `${fmtNum(a.fireRate, 2)} /с`, valueB: `${fmtNum(b.fireRate, 2)} /с`, rawA: a.fireRate, rawB: b.fireRate, delta: true },
     { label: 'Бонус урона (моды/арканы)', valueA: fmtPercent(a.damageBonus * 100, 1), valueB: fmtPercent(b.damageBonus * 100, 1), rawA: a.damageBonus, rawB: b.damageBonus },
   ];
   return (
@@ -418,6 +452,7 @@ export function CalculatorView() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [weaponId, setWeaponId] = useState('');
+  const [slotFilter, setSlotFilter] = useState<SlotFilter>('all');
   const [faction, setFaction] = useState('grineer');
   const [armor, setArmor] = useState(500);
   const [builds, setBuilds] = useState<{ A: BuildState; B: BuildState } | null>(null);
@@ -429,10 +464,16 @@ export function CalculatorView() {
     try {
       const data = await loadCalculator();
       setCalc(data);
-      const defaultWeapon = data.weapons.find((w) => w.name === 'Braton Prime') || data.weapons[0];
-      setWeaponId(defaultWeapon?.id || '');
-      const sample = sampleBuild(data);
-      setBuilds({ A: sample, B: cloneBuild(sample) });
+      setSlotFilter('all');
+      const defaultWeapon = data.weapons.find((w) => w.name === SAMPLE_WEAPON) || data.weapons[0];
+      if (defaultWeapon) {
+        setWeaponId(defaultWeapon.id);
+        const sample = sampleBuild(data, defaultWeapon);
+        setBuilds({ A: sample, B: cloneBuild(sample) });
+      } else {
+        setWeaponId('');
+        setBuilds({ A: emptyBuild(), B: emptyBuild() });
+      }
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Не удалось загрузить данные калькулятора');
     } finally {
@@ -451,6 +492,30 @@ export function CalculatorView() {
   const modsById = useMemo(() => (calc ? modsToMap(calc.mods) : new Map<string, CalcMod>()), [calc]);
   const arcanesById = useMemo(() => (calc ? arcanesToMap(calc.arcanes) : new Map<string, CalcArcane>()), [calc]);
   const target: TargetState = useMemo(() => ({ faction, armor }), [faction, armor]);
+
+  const availableMods = useMemo(
+    () => (calc && weapon ? modsForWeapon(calc.mods, weapon) : []),
+    [calc, weapon],
+  );
+  const availableArcanes = useMemo(
+    () => (calc && weapon ? arcanesForWeapon(calc.arcanes, weapon) : []),
+    [calc, weapon],
+  );
+  const filteredWeapons = useMemo(
+    () => (calc ? calc.weapons.filter((w) => slotFilter === 'all' || w.slot === slotFilter) : []),
+    [calc, slotFilter],
+  );
+  const weaponGroups = useMemo(
+    () => SLOT_ORDER
+      .map((slot) => ({ slot, label: SLOT_LABELS[slot], weapons: filteredWeapons.filter((w) => w.slot === slot) }))
+      .filter((g) => g.weapons.length > 0),
+    [filteredWeapons],
+  );
+  const slotCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: calc?.weapons.length || 0 };
+    for (const w of calc?.weapons || []) counts[w.slot] = (counts[w.slot] || 0) + 1;
+    return counts;
+  }, [calc]);
 
   const resultA = useMemo(
     () => (calc && weapon && builds ? computeBuild(weapon, builds.A, modsById, arcanesById, target) : null),
@@ -481,10 +546,29 @@ export function CalculatorView() {
     setPicker(null);
   };
 
+  const switchWeapon = (next: CalcWeapon) => {
+    if (!calc) return;
+    setWeaponId(next.id);
+    setBuilds((prev) => (prev ? { A: pruneBuild(prev.A, next, calc), B: pruneBuild(prev.B, next, calc) } : prev));
+    setPicker(null);
+  };
+  const handleWeaponChange = (id: string) => {
+    const next = calc?.weapons.find((w) => w.id === id);
+    if (next) switchWeapon(next);
+  };
+  const handleSlotFilter = (filter: SlotFilter) => {
+    setSlotFilter(filter);
+    if (!calc) return;
+    if (filter !== 'all' && weapon?.slot !== filter) {
+      const next = calc.weapons.find((w) => w.slot === filter);
+      if (next) switchWeapon(next);
+    }
+  };
+
   if (loading) {
     return (
       <div class="view">
-        <div class="view-head"><div><h1>Калькулятор урона</h1><p class="view-sub">Сравнение билдов винтовок: прямой урон, криты, стихии, броня и фракции</p></div></div>
+        <div class="view-head"><div><h1>Калькулятор урона</h1><p class="view-sub">{VIEW_SUB}</p></div></div>
         <div class="skeleton-line" />
         <div class="skeleton-grid">{[0, 1, 2, 3].map((i) => <div class="skeleton-card" key={i} />)}</div>
         <div class="loading-line"><span class="spinner" /> Загружаем оружие и моды…</div>
@@ -495,7 +579,7 @@ export function CalculatorView() {
   if (loadError || !calc || !builds) {
     return (
       <div class="view">
-        <div class="view-head"><div><h1>Калькулятор урона</h1><p class="view-sub">Сравнение билдов винтовок: прямой урон, криты, стихии, броня и фракции</p></div></div>
+        <div class="view-head"><div><h1>Калькулятор урона</h1><p class="view-sub">{VIEW_SUB}</p></div></div>
         <div class="state-panel error-panel">
           <Icon name="warning" size={28} />
           <h3>Калькулятор не загрузился</h3>
@@ -508,13 +592,17 @@ export function CalculatorView() {
 
   const armorDr = enemyDamageReduction(armor);
   const unsupported = calc.unsupportedConditionalMods || [];
+  const isMelee = weapon?.slot === 'melee';
 
   return (
     <div class="view">
       <div class="view-head">
         <div>
           <h1>Калькулятор урона</h1>
-          <p class="view-sub">v1: основное оружие-винтовки, прямой урон. Сравни два билда на одном оружии и одной цели.</p>
+          <p class="view-sub">
+            v1: основное оружие (винтовки, дробовики, луки, снайперские винтовки, ракетницы), вторичное оружие и ближний бой.
+            Арчвинг и оружие стражей не включены. Сравни два билда на одном оружии и одной цели.
+          </p>
         </div>
       </div>
 
@@ -522,16 +610,38 @@ export function CalculatorView() {
         <Icon name="tip" size={16} />
         <span>
           Это <b>упрощённая модель</b> для сравнения билдов, а не симуляция боя: не учитываются статусы и DoT, способности, ривены,
-          инкарнон-формы, Alt-fire/AoE, хедшоты, разброс и смена магазина/перезарядки модами. Числа — оценка; подробные допущения — внизу страницы.
+          инкарнон-формы, Alt-fire/AoE, хедшоты, разброс, смена магазина/перезарядки модами и арканы ближнего боя. Для ближнего боя
+          мультишот равен 1, а перезарядка не учитывается. Числа — оценка; подробные допущения — внизу страницы.
         </span>
       </div>
 
       <div class="calc-top">
         <div class="calc-field">
           <label for="calc-weapon">Оружие</label>
-          <select id="calc-weapon" class="select" value={weaponId} onChange={(e) => setWeaponId((e.currentTarget as HTMLSelectElement).value)}>
-            {calc.weapons.map((w) => (
-              <option key={w.id} value={w.id}>{w.nameRu}{w.nameRu !== w.name ? ` (${w.name})` : ''}</option>
+          <div class="filter-chips" role="group" aria-label="Класс оружия">
+            <button type="button" class={`chip-btn ${slotFilter === 'all' ? 'active' : ''}`} onClick={() => handleSlotFilter('all')}>
+              Все ({slotCounts.all})
+            </button>
+            {SLOT_ORDER.map((slot) => (
+              <button
+                key={slot}
+                type="button"
+                class={`chip-btn ${slotFilter === slot ? 'active' : ''}`}
+                onClick={() => handleSlotFilter(slot)}
+              >
+                {SLOT_LABELS[slot]} ({slotCounts[slot] || 0})
+              </button>
+            ))}
+          </div>
+          <select id="calc-weapon" class="select" value={weaponId} onChange={(e) => handleWeaponChange((e.currentTarget as HTMLSelectElement).value)}>
+            {weaponGroups.map((group) => (
+              <optgroup key={group.slot} label={group.label}>
+                {group.weapons.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.nameRu}{w.nameRu !== w.name ? ` (${w.name})` : ''}{w.type ? ` · ${typeLabel(w.type)}` : ''}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           {weapon ? (
@@ -540,9 +650,10 @@ export function CalculatorView() {
               {Object.entries(weapon.damage).map(([k, v]) => <span class="type-chip" key={k}>{elementLabel(k)} <b>{fmtNum(v, 1)}</b></span>)}
               <span class="type-chip">Крит <b>{fmtPercent(weapon.critChance * 100, 1)} × {fmtNum(weapon.critMult, 2)}</b></span>
               <span class="type-chip">Статус <b>{fmtPercent(weapon.statusChance * 100, 1)}</b></span>
-              <span class="type-chip">Скорострельность <b>{fmtNum(weapon.fireRate, 2)}/с</b></span>
-              <span class="type-chip">Магазин <b>{fmtInt(weapon.magazine)}</b></span>
-              <span class="type-chip">Перезарядка <b>{fmtNum(weapon.reload, 2)} с</b></span>
+              <span class="type-chip">{isMelee ? 'Скорость атаки' : 'Скорострельность'} <b>{fmtNum(weapon.fireRate, 2)}/с</b></span>
+              {weapon.magazine != null ? <span class="type-chip">Магазин <b>{fmtInt(weapon.magazine)}</b></span> : null}
+              {weapon.reload != null ? <span class="type-chip">Перезарядка <b>{fmtNum(weapon.reload, 2)} с</b></span> : null}
+              {!isMelee && weapon.multishot > 1 ? <span class="type-chip">Мультишот <b>{fmtNum(weapon.multishot, 2)}</b></span> : null}
             </div>
           ) : null}
         </div>
@@ -575,40 +686,47 @@ export function CalculatorView() {
         </div>
       </div>
 
-      <div class="builds-grid">
-        <BuildCard
-          label="A"
-          build={builds.A}
-          result={resultA}
-          target={target}
-          calc={calc}
-          modsById={modsById}
-          arcanesById={arcanesById}
-          onChange={(next) => updateBuild('A', next)}
-          onPicker={() => setPicker('A')}
-          onCopy={() => copyBuild('A')}
-          onClear={() => clearBuild('A')}
-        />
-        <BuildCard
-          label="B"
-          build={builds.B}
-          result={resultB}
-          target={target}
-          calc={calc}
-          modsById={modsById}
-          arcanesById={arcanesById}
-          onChange={(next) => updateBuild('B', next)}
-          onPicker={() => setPicker('B')}
-          onCopy={() => copyBuild('B')}
-          onClear={() => clearBuild('B')}
-        />
-      </div>
+      {weapon ? (
+        <div class="builds-grid">
+          <BuildCard
+            label="A"
+            build={builds.A}
+            result={resultA}
+            target={target}
+            weapon={weapon}
+            modsById={modsById}
+            arcanesById={arcanesById}
+            availableArcanes={availableArcanes}
+            onChange={(next) => updateBuild('A', next)}
+            onPicker={() => setPicker('A')}
+            onCopy={() => copyBuild('A')}
+            onClear={() => clearBuild('A')}
+          />
+          <BuildCard
+            label="B"
+            build={builds.B}
+            result={resultB}
+            target={target}
+            weapon={weapon}
+            modsById={modsById}
+            arcanesById={arcanesById}
+            availableArcanes={availableArcanes}
+            onChange={(next) => updateBuild('B', next)}
+            onPicker={() => setPicker('B')}
+            onCopy={() => copyBuild('B')}
+            onClear={() => clearBuild('B')}
+          />
+        </div>
+      ) : null}
 
-      {resultA && resultB ? (
+      {resultA && resultB && weapon ? (
         <section class="section">
           <div class="section-head"><div class="section-title-wrap"><div><h2>Сравнение</h2><p class="section-sub">B относительно A · {FACTIONS.find((f) => f.id === faction)?.label} · броня {fmtInt(armor)} (DR {fmtPercent(armorDr * 100, 1)})</p></div></div></div>
-          <CompareTable a={resultA} b={resultB} />
-          <p class="muted small">«Устойчивый DPS» учитывает перезарядку: залповый DPS × время стрельбы / (время стрельбы + перезарядка). Крит — средний ожидаемый множитель 1 + шанс × (множитель − 1).</p>
+          <CompareTable a={resultA} b={resultB} isMelee={isMelee} />
+          <p class="muted small">
+            «Устойчивый DPS» учитывает перезарядку: залповый DPS × время стрельбы / (время стрельбы + перезарядка).
+            Для ближнего боя перезарядки нет — устойчивый DPS совпадает с залповым. Крит — средний ожидаемый множитель 1 + шанс × (множитель − 1).
+          </p>
         </section>
       ) : null}
 
@@ -623,11 +741,13 @@ export function CalculatorView() {
           </p>
         </details>
 
-      {picker ? (
+      {picker && weapon ? (
         <ModPicker
           buildKey={picker}
           build={builds[picker]}
-          calc={calc}
+          mods={availableMods}
+          weaponName={weapon.nameRu}
+          isMelee={isMelee}
           onAdd={(modId) => addMod(picker, modId)}
           onClose={() => setPicker(null)}
         />

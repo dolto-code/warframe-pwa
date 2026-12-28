@@ -366,35 +366,36 @@ function parseModStatLine(line) {
   // Returns { effect } | { ignore: true } | null
   const s = line.trim();
 
-  // "+165% Damage" / "-15% Damage"
-  let m = s.match(/^([+-]\d+(?:\.\d+)?)% Damage$/);
+  // "+165% Damage", "+120% Melee Damage", "-15% Damage"
+  let m = s.match(/^([+-]\d+(?:\.\d+)?)% (?:Melee |Rifle |Shotgun |Pistol )?Damage$/);
   if (m) return { effect: { damage: Number(m[1]) / 100 } };
 
   m = s.match(/^([+-]\d+(?:\.\d+)?)% Multishot$/);
   if (m) return { effect: { multishot: Number(m[1]) / 100 } };
 
-  m = s.match(/^([+-]\d+(?:\.\d+)?)% Critical Chance$/);
+  m = s.match(/^([+-]\d+(?:\.\d+)?)% Critical Chance(?: \(x2 for Heavy Attacks\))?$/);
   if (m) return { effect: { critChance: Number(m[1]) / 100 } };
 
-  m = s.match(/^([+-]\d+(?:\.\d+)?)% Critical Damage$/);
+  m = s.match(/^([+-]\d+(?:\.\d+)?)% Critical Damage(?: \(x2 for Heavy Attacks\))?$/);
   if (m) return { effect: { critDamage: Number(m[1]) / 100 } };
 
-  m = s.match(/^([+-]\d+(?:\.\d+)?)% Fire Rate(?: \(x2 for Bows\))?$/);
+  m = s.match(/^([+-]\d+(?:\.\d+)?)% (?:Fire Rate(?: \(x2 for Bows\))?|Attack Speed)$/);
   if (m) return { effect: { fireRate: Number(m[1]) / 100 } };
 
   m = s.match(/^([+-]\d+(?:\.\d+)?)% Status Chance$/);
   if (m) return { effect: { statusChance: Number(m[1]) / 100 } };
 
-  m = s.match(/^([+-]\d+(?:\.\d+)?)% (Toxin|Electricity|Cold|Heat|Corrosive)$/);
+  m = s.match(/^([+-]\d+(?:\.\d+)?)% (Toxin|Electricity|Cold|Heat|Corrosive|Radiation|Viral|Magnetic|Gas|Blast)$/);
   if (m) return { effect: { element: { [m[2].toLowerCase()]: Number(m[1]) / 100 } } };
 
   m = s.match(/^([+-]\d+(?:\.\d+)?)% (Impact|Puncture|Slash)$/);
   if (m) return { effect: { physical: { [m[2].toLowerCase()]: Number(m[1]) / 100 } } };
 
-  // Faction damage: "x1.3 Damage to Grineer"
-  m = s.match(/^x(\d+(?:\.\d+)?) Damage to (Corpus|Grineer|Infested|Orokin|(?:The )?Murmur)$/);
+  // Faction damage: "x1.3 Damage to Grineer" / "x1.33 Damage to Sentients"
+  m = s.match(/^x(\d+(?:\.\d+)?) Damage to (Corpus|Grineer|Infested|Orokin|(?:The )?Murmur|Sentients?)$/);
   if (m) {
-    const key = m[2].replace(/^The /, '').toLowerCase();
+    let key = m[2].replace(/^The /, '').toLowerCase();
+    if (key === 'sentients' || key === 'sentient') key = 'sentient';
     return { effect: { faction: { [key]: Number(m[1]) - 1 } } };
   }
 
@@ -446,11 +447,20 @@ function hasPositiveModeledEffect(effects) {
   return false;
 }
 
-function isRifleCompatible(mod) {
-  const compat = String(mod.compatName || '').trim().toLowerCase();
-  if (!['rifle', 'primary'].includes(compat)) return false;
-  // Trigger-specific and otherwise special mods are intentionally out of v1 scope.
-  if (/Cannonade/i.test(mod.name || '')) return false;
+// Какие compatName считаются «общими» для класса оружия (оружейно-специфичные моды не берём).
+const GENERIC_COMPAT = {
+  'Primary Mod': new Set(['rifle', 'primary', 'assault rifle', 'bow', 'sniper', 'launcher']),
+  'Shotgun Mod': new Set(['shotgun']),
+  'Secondary Mod': new Set(['pistol', 'thrown', 'secondary']),
+  'Melee Mod': new Set(['melee']),
+};
+
+function isGenericMod(m) {
+  const allowed = GENERIC_COMPAT[m.type];
+  if (!allowed) return false;
+  const compat = String(m.compatName || '').trim().toLowerCase();
+  if (!allowed.has(compat)) return false;
+  if (/Cannonade/i.test(m.name || '')) return false;
   return true;
 }
 
@@ -462,31 +472,69 @@ function modVariantRank(mod) {
   return 3; // canonical version
 }
 
+// --- Условные моды (курируемый список; парсеры общие для классов) ---------------
+
+function parseMultishotPerStack(stats) {
+  const stat = stats.find((s) => /^On Kill:/i.test(s) && /Multishot/i.test(s));
+  const m = stat?.match(/\+(\d+(?:\.\d+)?)% Multishot.*?Stacks up to (\d+)x/is);
+  if (!m) return null;
+  return {
+    kind: 'multishotPerStack',
+    perStack: Number(m[1]) / 100,
+    maxStacks: Number(m[2]),
+    label: `За убийство: +${m[1]}% мультишота за стак (до ${m[2]} стаков)`,
+  };
+}
+
+function parseDamagePerStatusStack(stats, maxStatuses = 5) {
+  const stat = stats.find((s) => /Direct Damage per Status Type/i.test(s));
+  const m = stat?.match(/\+(\d+(?:\.\d+)?)% Direct Damage per Status Type.*?Stacks up to (\d+)x/is);
+  if (!m) return null;
+  return {
+    kind: 'damagePerStatusStack',
+    perStatus: Number(m[1]) / 100,
+    maxStacks: Number(m[2]),
+    maxStatuses,
+    label: `За убийство: +${m[1]}% прямого урона за тип статуса (до ${m[2]} стаков; v1 — до ${maxStatuses} типов статусов)`,
+  };
+}
+
+function parseCritDamagePerStack(stats) {
+  const stat = stats.find((s) => /On Melee Kill:/i.test(s) && /Critical Damage/i.test(s));
+  const m = stat?.match(/\+(\d+(?:\.\d+)?)% Critical Damage.*?Stacks up to (\d+)x/is);
+  if (!m) return null;
+  return {
+    kind: 'critDamagePerStack',
+    perStack: Number(m[1]) / 100,
+    maxStacks: Number(m[2]),
+    label: `За убийство ближним боем: +${m[1]}% крит. урона за стак (до ${m[2]} стаков)`,
+  };
+}
+
+function parseConditionOverload(stats) {
+  const stat = stats.find((s) => /Melee Damage per Status Type/i.test(s));
+  const m = stat?.match(/\+(\d+(?:\.\d+)?)% Melee Damage per Status Type/i);
+  if (!m) return null;
+  return {
+    kind: 'damagePerStatus',
+    perStatus: Number(m[1]) / 100,
+    maxStatuses: 5,
+    label: `За каждый тип статуса на цели: +${m[1]}% урона (v1 — до 5 типов статусов)`,
+  };
+}
+
 const CONDITIONAL_MOD_PARSERS = {
-  'Galvanized Chamber': (stats) => {
-    const stat = stats.find((s) => /^On Kill:/i.test(s) && /Multishot/i.test(s));
-    const m = stat?.match(/\+(\d+(?:\.\d+)?)% Multishot.*?Stacks up to (\d+)x/is);
-    if (!m) return null;
-    return {
-      kind: 'multishotPerStack',
-      perStack: Number(m[1]) / 100,
-      maxStacks: Number(m[2]),
-      label: `За убийство: +${m[1]}% мультишота за стак (до ${m[2]} стаков)`,
-    };
-  },
-  'Galvanized Aptitude': (stats) => {
-    const stat = stats.find((s) => /Direct Damage per Status Type/i.test(s));
-    const m = stat?.match(/\+(\d+(?:\.\d+)?)% Direct Damage per Status Type.*?Stacks up to (\d+)x/is);
-    if (!m) return null;
-    return {
-      kind: 'damagePerStatusStack',
-      perStatus: Number(m[1]) / 100,
-      maxStacks: Number(m[2]),
-      maxStatuses: 5,
-      label: `За убийство: +${m[1]}% прямого урона за тип статуса (до ${m[2]} стаков; v1 — до 5 типов статусов)`,
-    };
-  },
+  'Primary Mod::Galvanized Chamber': (stats) => parseMultishotPerStack(stats),
+  'Primary Mod::Galvanized Aptitude': (stats) => parseDamagePerStatusStack(stats, 5),
+  'Shotgun Mod::Galvanized Hell': (stats) => parseMultishotPerStack(stats),
+  'Shotgun Mod::Galvanized Savvy': (stats) => parseDamagePerStatusStack(stats, 5),
+  'Secondary Mod::Galvanized Diffusion': (stats) => parseMultishotPerStack(stats),
+  'Secondary Mod::Galvanized Shot': (stats) => parseDamagePerStatusStack(stats, 5),
+  'Melee Mod::Condition Overload': (stats) => parseConditionOverload(stats),
+  'Melee Mod::Galvanized Steel': (stats) => parseCritDamagePerStack(stats),
 };
+
+// --- Арканы (курируемый список по классам) -------------------------------------
 
 const CONDITIONAL_ARCANE_NAMES = [
   'Primary Merciless',
@@ -494,11 +542,18 @@ const CONDITIONAL_ARCANE_NAMES = [
   'Primary Dexterity',
   'Primary Frostbite',
   'Primary Blight',
+  'Shotgun Vendetta',
+  'Longbow Sharpshot',
+  'Secondary Merciless',
+  'Secondary Deadhead',
+  'Secondary Dexterity',
+  'Conjunction Voltage',
 ];
 
 function parseArcaneConditional(name, stats) {
   const text = stats.join(' ');
   const stacks = Number(text.match(/Stacks up to (\d+)x/i)?.[1] || 0);
+
   if (name === 'Primary Frostbite' || name === 'Primary Blight') {
     const m = text.match(/\+(\d+(?:\.\d+)?)% Critical Damage and \+(\d+(?:\.\d+)?)% Multishot/i);
     if (!m || !stacks) return null;
@@ -510,6 +565,40 @@ function parseArcaneConditional(name, stats) {
       label: `За статус: +${m[1]}% крит. урона и +${m[2]}% мультишота за стак (до ${stacks} стаков)`,
     };
   }
+
+  if (name === 'Shotgun Vendetta') {
+    const m = text.match(/\+(\d+(?:\.\d+)?)% Multishot/i);
+    if (!m) return null;
+    return {
+      kind: 'multishotFlat',
+      perStack: Number(m[1]) / 100,
+      maxStacks: 1,
+      label: `При убийстве вблизи: +${m[1]}% мультишота (15 с)`,
+    };
+  }
+
+  if (name === 'Longbow Sharpshot') {
+    const m = text.match(/\+(\d+(?:\.\d+)?)% damage/i);
+    if (!m) return null;
+    return {
+      kind: 'damageFlat',
+      perStack: Number(m[1]) / 100,
+      maxStacks: 1,
+      label: `После попадания в уязвимую точку: +${m[1]}% урона на следующий выстрел`,
+    };
+  }
+
+  if (name === 'Conjunction Voltage') {
+    const m = text.match(/\+(\d+(?:\.\d+)?)% Multishot for .*?Stacks up to (\d+)x/is);
+    if (!m) return null;
+    return {
+      kind: 'multishotPerStack',
+      perStack: Number(m[1]) / 100,
+      maxStacks: Number(m[2]),
+      label: `За статус электричества: +${m[1]}% мультишота за стак (до ${m[2]} стаков)`,
+    };
+  }
+
   const m = text.match(/\+(\d+(?:\.\d+)?)% Damage for/i);
   if (!m || !stacks) return null;
   return {
@@ -523,49 +612,117 @@ function parseArcaneConditional(name, stats) {
 function buildCalculator({ raw, ruFull }) {
   const ruName = (id) => ruFull.get(id)?.name;
 
-  // --- Weapons: v1 supports primary rifles only --------------------------------
+  // --- Weapons: основное (все типы), вторичное, ближний бой ---------------------
+  const slotOrder = ['primary', 'secondary', 'melee'];
   const weapons = [];
-  for (const w of raw['Primary.json'] || []) {
-    if (w.type !== 'Rifle') continue;
-    if (!w.uniqueName || !w.name) continue;
-    if (!(Number(w.fireRate) > 0) || !(Number(w.magazineSize) > 0)) continue;
-    if (!Number.isFinite(Number(w.reloadTime))) continue;
-    if (!(Number(w.totalDamage) > 0)) continue;
-    const damage = {};
-    for (const k of DAMAGE_KEYS) {
-      const v = Number(w.damage?.[k]);
-      if (Number.isFinite(v) && v > 0) damage[k] = round(v, 2);
-    }
-    weapons.push({
-      id: w.uniqueName,
-      name: w.name,
-      nameRu: ruName(w.uniqueName) || w.name,
-      image: w.imageName ? `${CDN_IMG}${encodeURIComponent(w.imageName)}` : null,
-      masteryReq: w.masteryReq ?? null,
-      trigger: w.trigger || null,
-      damage,
-      totalDamage: round(Number(w.totalDamage), 2),
-      critChance: round(Number(w.criticalChance || 0), 4),
-      critMult: round(Number(w.criticalMultiplier || 1), 3),
-      statusChance: round(Number(w.procChance || 0), 4),
-      fireRate: round(Number(w.fireRate), 3),
-      magazine: Number(w.magazineSize),
-      reload: round(Number(w.reloadTime), 2),
-      multishot: round(Number(w.multishot || 1), 3),
-    });
-  }
-  weapons.sort((a, b) => a.nameRu.localeCompare(b.nameRu, 'ru'));
+  const seenWeaponIds = new Set();
+  const weaponSources = [
+    { file: 'Primary.json', slot: 'primary', types: ['Rifle', 'Shotgun', 'Sniper', 'Launcher', 'Bow', 'Pistol'] },
+    { file: 'Secondary.json', slot: 'secondary', types: ['Pistol', 'Dual Pistols', 'Throwing'] },
+    { file: 'Melee.json', slot: 'melee', types: ['Melee'] },
+  ];
 
-  // --- Unconditional primary mods ---------------------------------------------
+  for (const source of weaponSources) {
+    for (const w of raw[source.file] || []) {
+      if (!w.uniqueName || !w.name) continue;
+      if (!source.types.includes(w.type)) continue;
+      if (seenWeaponIds.has(w.uniqueName)) continue;
+      if (!(Number(w.fireRate) > 0) || !(Number(w.totalDamage) > 0)) continue;
+
+      let slot = source.slot;
+      let modPool = 'primary';
+      if (source.file === 'Primary.json') {
+        if (w.type === 'Pistol') {
+          // Sirocco лежит в Primary.json, но по механике это пистолет.
+          slot = 'secondary';
+          modPool = 'secondary';
+        } else if (w.type === 'Shotgun') {
+          modPool = 'shotgun';
+        } else {
+          modPool = 'primary';
+        }
+      } else if (source.file === 'Secondary.json') {
+        slot = 'secondary';
+        modPool = 'secondary';
+      } else {
+        slot = 'melee';
+        modPool = 'melee';
+      }
+
+      seenWeaponIds.add(w.uniqueName);
+      const damage = {};
+      for (const k of DAMAGE_KEYS) {
+        const v = Number(w.damage?.[k]);
+        if (Number.isFinite(v) && v > 0) damage[k] = round(v, 2);
+      }
+      const isMelee = slot === 'melee';
+      const magazine = !isMelee && w.magazineSize != null && Number(w.magazineSize) > 0 ? Math.round(Number(w.magazineSize)) : null;
+      const reload = !isMelee && w.reloadTime != null && Number.isFinite(Number(w.reloadTime)) ? round(Number(w.reloadTime), 2) : null;
+
+      weapons.push({
+        id: w.uniqueName,
+        name: w.name,
+        nameRu: ruName(w.uniqueName) || w.name,
+        image: w.imageName ? `${CDN_IMG}${encodeURIComponent(w.imageName)}` : null,
+        masteryReq: w.masteryReq ?? null,
+        trigger: w.trigger || null,
+        slot,
+        modPool,
+        type: w.type || null,
+        damage,
+        totalDamage: round(Number(w.totalDamage), 2),
+        critChance: round(Number(w.criticalChance || 0), 4),
+        critMult: round(Number(w.criticalMultiplier || 1), 3),
+        statusChance: round(Number(w.procChance || 0), 4),
+        fireRate: round(Number(w.fireRate), 3),
+        magazine,
+        reload,
+        multishot: isMelee ? 1 : round(Number(w.multishot || 1), 3),
+      });
+    }
+  }
+  weapons.sort((a, b) => slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot) || a.nameRu.localeCompare(b.nameRu, 'ru'));
+
+  // --- Моды: разбираем общие моды всех классов ----------------------------------
   const modCandidates = [];
   const skippedConditionalNames = new Set();
   for (const m of raw['Mods.json'] || []) {
-    if (m.type !== 'Primary Mod') continue;
     if (!m.uniqueName || !m.name) continue;
-    if (!isRifleCompatible(m)) continue;
-    if (CONDITIONAL_MOD_PARSERS[m.name]) continue; // added separately
+    if (!isGenericMod(m)) continue;
     const stats = maxRankStats(m);
     if (!stats.length) continue;
+    const key = `${m.type}::${m.name}`;
+    const conditionalParser = CONDITIONAL_MOD_PARSERS[key];
+
+    if (conditionalParser) {
+      const conditional = conditionalParser(stats);
+      if (!conditional) {
+        console.warn(`[calc] cannot parse conditional mod ${key}`);
+        continue;
+      }
+      let effects = {};
+      for (const line of stats) {
+        if (/^On /i.test(line) || /per Status Type/i.test(line)) continue;
+        const parsed = parseModStatLine(line);
+        if (parsed?.effect) mergeEffect(effects, parsed.effect);
+      }
+      modCandidates.push({
+        id: m.uniqueName,
+        name: m.name,
+        nameRu: ruName(m.uniqueName) || m.name,
+        modType: m.type,
+        compat: m.compatName || '',
+        rarity: m.rarity || null,
+        polarity: m.polarity || null,
+        drain: m.baseDrain ?? null,
+        maxRank: m.fusionLimit ?? Math.max(0, (m.levelStats?.length || 1) - 1),
+        stats,
+        effects: compactEffects(effects),
+        conditional,
+      });
+      continue;
+    }
+
     let effects = {};
     let supported = true;
     let sawConditional = false;
@@ -585,12 +742,14 @@ function buildCalculator({ raw, ruFull }) {
       if (sawConditional) skippedConditionalNames.add(m.name);
       continue;
     }
-    if (!hasModeledEffect(effects)) continue; // pure utility/status mods are not modeled
-    if (!hasPositiveModeledEffect(effects)) continue; // negative-only mods are not useful here
+    if (!hasModeledEffect(effects)) continue;
+    if (!hasPositiveModeledEffect(effects)) continue;
     modCandidates.push({
       id: m.uniqueName,
       name: m.name,
       nameRu: ruName(m.uniqueName) || m.name,
+      modType: m.type,
+      compat: m.compatName || '',
       rarity: m.rarity || null,
       polarity: m.polarity || null,
       drain: m.baseDrain ?? null,
@@ -601,7 +760,7 @@ function buildCalculator({ raw, ruFull }) {
     });
   }
 
-  // Deduplicate same-name mods (keep the strongest variant).
+  // Deduplicate same-name mods within a class (keep the canonical/strongest variant).
   const power = (mod) => {
     const e = mod.effects;
     return (
@@ -617,51 +776,22 @@ function buildCalculator({ raw, ruFull }) {
   };
   const bestByName = new Map();
   for (const mod of modCandidates) {
-    const prev = bestByName.get(mod.name);
+    const key = `${mod.modType}::${mod.name}`;
+    const prev = bestByName.get(key);
     if (!prev) {
-      bestByName.set(mod.name, mod);
+      bestByName.set(key, mod);
       continue;
     }
     const rankDiff = modVariantRank(mod) - modVariantRank(prev);
-    if (rankDiff > 0 || (rankDiff === 0 && power(mod) > power(prev))) bestByName.set(mod.name, mod);
+    if (rankDiff > 0 || (rankDiff === 0 && power(mod) > power(prev))) bestByName.set(key, mod);
   }
   const mods = [...bestByName.values()];
+  mods.sort((a, b) => a.modType.localeCompare(b.modType) || a.nameRu.localeCompare(b.nameRu, 'ru'));
 
-  // Curated conditional mods
-  for (const m of raw['Mods.json'] || []) {
-    if (m.type !== 'Primary Mod' || !CONDITIONAL_MOD_PARSERS[m.name]) continue;
-    if (!isRifleCompatible(m)) continue;
-    const stats = maxRankStats(m);
-    const conditional = CONDITIONAL_MOD_PARSERS[m.name](stats);
-    if (!conditional) {
-      console.warn(`[calc] cannot parse conditional mod ${m.name}`);
-      continue;
-    }
-    let effects = {};
-    for (const line of stats) {
-      if (/^On /i.test(line)) continue;
-      const parsed = parseModStatLine(line);
-      if (parsed?.effect) mergeEffect(effects, parsed.effect);
-    }
-    mods.push({
-      id: m.uniqueName,
-      name: m.name,
-      nameRu: ruName(m.uniqueName) || m.name,
-      rarity: m.rarity || null,
-      polarity: m.polarity || null,
-      drain: m.baseDrain ?? null,
-      maxRank: m.fusionLimit ?? Math.max(0, (m.levelStats?.length || 1) - 1),
-      stats,
-      effects: compactEffects(effects),
-      conditional,
-    });
-  }
-  mods.sort((a, b) => a.nameRu.localeCompare(b.nameRu, 'ru'));
-
-  // --- Arcane selection --------------------------------------------------------
+  // --- Арканы --------------------------------------------------------------------
   const arcanes = [];
   for (const a of raw['Arcanes.json'] || []) {
-    if (a.type !== 'Primary Arcane' || !CONDITIONAL_ARCANE_NAMES.includes(a.name)) continue;
+    if (!CONDITIONAL_ARCANE_NAMES.includes(a.name)) continue;
     const stats = maxRankStats(a);
     const conditional = parseArcaneConditional(a.name, stats);
     if (!conditional) {
@@ -672,15 +802,17 @@ function buildCalculator({ raw, ruFull }) {
       id: a.uniqueName,
       name: a.name,
       nameRu: ruName(a.uniqueName) || a.name,
+      arcaneType: a.type,
       rarity: a.rarity || null,
       maxRank: a.fusionLimit ?? Math.max(0, (a.levelStats?.length || 1) - 1),
       stats,
       conditional,
     });
   }
-  arcanes.sort((a, b) => a.nameRu.localeCompare(b.nameRu, 'ru'));
+  arcanes.sort((a, b) => a.arcaneType.localeCompare(b.arcaneType) || a.nameRu.localeCompare(b.nameRu, 'ru'));
 
-  const unsupportedNames = [...skippedConditionalNames].filter((n) => !CONDITIONAL_MOD_PARSERS[n]).sort();
+  const allowedConditionalNames = new Set(Object.keys(CONDITIONAL_MOD_PARSERS).map((k) => k.split('::')[1]));
+  const unsupportedNames = [...skippedConditionalNames].filter((n) => !allowedConditionalNames.has(n)).sort();
 
   return {
     generatedAt: new Date().toISOString(),
@@ -689,9 +821,10 @@ function buildCalculator({ raw, ruFull }) {
     arcanes,
     unsupportedConditionalMods: unsupportedNames,
     limits: [
-      'Только основное оружие типа «Винтовка» (Rifle), прямой урон основного огня.',
-      'Только моды максимального ранга; моды с условными эффектами поддержаны выборочно (Galvanized Chamber, Galvanized Aptitude) и арканы Primary Merciless / Deadhead / Dexterity / Frostbite / Blight.',
-      'Не моделируются: статусы и DoT (кроме бонусов от статусов у Galvanized Aptitude и Frostbite/Blight), способности, ривены, инкарнон-формы, Alt-fire/AoE, хедшоты, разброс, пробитие, смена магазина/перезарядка модами, фракционные моды (Bane) поддерживаются только как множитель к урону.',
+      'Охват: основное оружие (винтовки, дробовики, луки, снайперские винтовки, ракетницы), вторичное оружие и ближний бой. Арчвинг и оружие стражей пока не включены.',
+      'Только моды максимального ранга. Условные моды поддержаны выборочно: Galvanized Chamber / Aptitude (основное), Galvanized Hell / Savvy (дробовики), Galvanized Diffusion / Shot (вторичное), Condition Overload и Galvanized Steel (ближний бой). Арканы: Primary Merciless / Deadhead / Dexterity / Frostbite / Blight, Secondary Merciless / Deadhead / Dexterity, Conjunction Voltage, Shotgun Vendetta, Longbow Sharpshot.',
+      'Не моделируются: статусы и DoT (кроме бонусных множителей от статусов у указанных модов и арканов), способности, ривены, инкарнон-формы, Alt-fire/AoE, хедшоты, разброс, пробитие, смена магазина/перезарядки модами, комбо-множитель и стойки ближнего боя, тяжёлые атаки, арканы ближнего боя, оружейно-специфичные моды (Syndicate/Augment/Incarnon и т.п.).',
+      'Дробовики: урон и шанс статуса считаются по базовым pellet-значениям, мультишот — число дробин. Луки/заряжаемое оружие и оружие без магазина/перезарядки считаются по упрощённой модели темпа.',
       'Средний урон с учётом критов считается по формуле 1 + шанс крита × (множитель − 1); тиры критов не отображаются.',
       'Броня цели: DR = 90% × √(броня / 2700), как в текущей формуле для врагов; учитывается как общий множитель, без учёта щитов, Overguard и снижения брони.',
       'Числа — теоретическая оценка для сравнения билдов в одинаковых условиях, а не точная симуляция урона в игре.',
@@ -716,6 +849,192 @@ function compactEffects(effects) {
 }
 
 // ---------------------------------------------------------------------------
+// Прайм Хранилище
+// ---------------------------------------------------------------------------
+// Состав сверен с таблицей «The Vault» на WARFRAME Wiki (Prime_Vault, 29.12.2026).
+// WFCD-флаг vaulted не сбрасывается при постоянной разблокировке (Prime Legends),
+// поэтому бывшие в Хранилище и основательские Prime-предметы исключаем явно.
+// Оружейные стражи идут в комплекте со своим стражем: Deconstructor Prime — с
+// Helios Prime (в Хранилище), Sweeper Prime — с Carrier Prime (Легенды Прайм).
+
+const VAULT_CATEGORIES = ['warframes', 'primary', 'secondary', 'melee', 'companions', 'archwing'];
+
+const VAULT_GROUPS = [
+  { slug: 'warframes', label: 'Варфреймы' },
+  { slug: 'primary', label: 'Основное оружие' },
+  { slug: 'secondary', label: 'Вторичное оружие' },
+  { slug: 'melee', label: 'Ближний бой' },
+  { slug: 'companions', label: 'Компаньоны и стражи' },
+  { slug: 'archwing', label: 'Арчвинг' },
+];
+
+const VAULT_SOURCE_FILES = [
+  'Warframes.json',
+  'Primary.json',
+  'Secondary.json',
+  'Melee.json',
+  'Arch-Gun.json',
+  'Arch-Melee.json',
+  'Archwing.json',
+  'Sentinels.json',
+  'SentinelWeapons.json',
+  'Pets.json',
+];
+
+const PRIME_VAULT_FORMERLY = new Set([
+  'Ash Prime', 'Ember Prime', 'Frost Prime', 'Loki Prime', 'Mag Prime', 'Mesa Prime',
+  'Nova Prime', 'Nyx Prime', 'Rhino Prime', 'Valkyr Prime', 'Volt Prime',
+  'Akjagara Prime', 'Ankyros Prime', 'Bo Prime', 'Boar Prime', 'Boltor Prime',
+  'Cernos Prime', 'Hikou Prime', 'Dakra Prime', 'Glaive Prime', 'Latron Prime',
+  'Reaper Prime', 'Redeemer Prime', 'Scindo Prime', 'Sicarus Prime', 'Soma Prime',
+  'Vasto Prime', 'Vectis Prime', 'Venka Prime', 'Carrier Prime', 'Wyrm Prime', 'Odonata Prime',
+]);
+
+const PRIME_LEGENDS = new Set([
+  'Ash Prime', 'Ember Prime', 'Frost Prime', 'Loki Prime', 'Mag Prime', 'Mesa Prime',
+  'Nova Prime', 'Nyx Prime', 'Rhino Prime', 'Volt Prime',
+  'Akjagara Prime', 'Hikou Prime', 'Sicarus Prime', 'Vasto Prime',
+  'Ankyros Prime', 'Bo Prime', 'Dakra Prime', 'Glaive Prime', 'Reaper Prime',
+  'Redeemer Prime', 'Scindo Prime', 'Boar Prime', 'Boltor Prime', 'Latron Prime',
+  'Soma Prime', 'Vectis Prime', 'Carrier Prime', 'Wyrm Prime', 'Odonata Prime',
+]);
+
+const FOUNDER_PRIMES = new Set(['Excalibur Prime', 'Lato Prime', 'Skana Prime']);
+const VAULT_EXTRA_INCLUDE = new Set(['Deconstructor Prime']);
+const VAULT_EXTRA_FORMER = new Map([['Sweeper Prime', 'Идёт в комплекте с Carrier Prime']]);
+const VAULT_NOTES = {
+  'Deconstructor Prime': 'Идёт в комплекте с Helios Prime',
+};
+
+// Снимок ротации Прайм-Возрождения на дату сборки (таблица Prime Vault).
+// В браузере список обновляется с warframestat.us/vaultTrader.
+const PRIME_RESURGENCE_SNAPSHOT = [
+  'Ballistica Prime',
+  'Epitaph Prime',
+  'Hydroid Prime',
+  'Nami Skyla Prime',
+  'Nautilus Prime',
+  'Sevagoth Prime',
+];
+
+// Ошейник Каваса есть в Хранилище, но не попадает в категории предметов WFCD.
+const PRIME_VAULT_MANUAL = [
+  {
+    id: 'manual:kavasa-prime-kubrow-collar',
+    name: 'Kavasa Prime Kubrow Collar',
+    nameRu: 'Ошейник кубрау: Каваса Прайм',
+    cat: 'companions',
+    type: 'Kubrow Attachment',
+    image: null,
+    masteryReq: null,
+    marketSlug: null,
+    wikiUrl: 'https://wiki.warframe.com/w/Kavasa_Prime_Collar',
+    manual: true,
+    descriptionRu:
+      'Ошейник, использовавшийся в честь особо преданных кубрау в эпоху Орокин. Отдельной карточки в поиске по предметам пока нет.',
+  },
+];
+
+function computeVaultSets(raw) {
+  const current = new Set();
+  const former = new Set();
+  for (const file of VAULT_SOURCE_FILES) {
+    for (const item of raw[file] || []) {
+      if (!item?.name) continue;
+      if (PRIME_VAULT_FORMERLY.has(item.name) || VAULT_EXTRA_FORMER.has(item.name)) {
+        former.add(item.name);
+        continue;
+      }
+      if (item.vaulted && !FOUNDER_PRIMES.has(item.name)) current.add(item.name);
+    }
+  }
+  for (const name of VAULT_EXTRA_INCLUDE) current.add(name);
+  for (const name of FOUNDER_PRIMES) current.delete(name);
+  return { current, former, primeLegend: PRIME_LEGENDS };
+}
+
+/** Приводит WFCD-флаг vaulted к актуальному статусу Прайм Хранилища. */
+function applyVaultStatus(detail, sets) {
+  if (!VAULT_CATEGORIES.includes(detail.cat) || !detail.isPrime) return;
+  const name = detail.name;
+  if (sets.current.has(name)) {
+    detail.vaulted = true;
+  } else if (sets.former.has(name) || FOUNDER_PRIMES.has(name)) {
+    detail.vaulted = false;
+  }
+  if (sets.former.has(name)) {
+    detail.formerVaulted = true;
+    if (sets.primeLegend.has(name)) detail.primeLegend = true;
+  }
+  if (VAULT_EXTRA_FORMER.has(name)) {
+    detail.vaulted = false;
+    detail.formerVaulted = true;
+    detail.primeLegend = true;
+  }
+}
+
+function buildVault(allDetails, buildDate) {
+  const items = [];
+  for (const d of allDetails) {
+    if (!d.vaulted || !VAULT_CATEGORIES.includes(d.cat)) continue;
+    items.push({
+      id: d.id,
+      name: d.name,
+      nameRu: d.nameRu,
+      cat: d.cat,
+      type: d.type || null,
+      image: d.image || null,
+      masteryReq: d.masteryReq ?? null,
+      marketSlug: d.marketSlug || null,
+      wikiUrl: d.wikiUrl || null,
+      ...(VAULT_NOTES[d.name] ? { note: VAULT_NOTES[d.name] } : {}),
+    });
+  }
+  for (const manual of PRIME_VAULT_MANUAL) items.push({ ...manual });
+  items.sort((a, b) => a.nameRu.localeCompare(b.nameRu, 'ru'));
+
+  const groups = VAULT_GROUPS.map((g) => ({
+    ...g,
+    count: items.filter((i) => i.cat === g.slug).length,
+  })).filter((g) => g.count > 0);
+
+  const formerly = allDetails
+    .filter((d) => d.formerVaulted && VAULT_CATEGORIES.includes(d.cat))
+    .map((d) => ({
+      id: d.id,
+      name: d.name,
+      nameRu: d.nameRu,
+      cat: d.cat,
+      type: d.type || null,
+      primeLegend: d.primeLegend === true,
+      ...(VAULT_EXTRA_FORMER.has(d.name) ? { note: VAULT_EXTRA_FORMER.get(d.name) } : {}),
+    }))
+    .sort((a, b) => a.nameRu.localeCompare(b.nameRu, 'ru'));
+
+  return {
+    generatedAt: new Date().toISOString(),
+    sourceDate: buildDate,
+    source: 'WARFRAME Wiki (Prime Vault) + WFCD/warframe-items',
+    sourceUrl: 'https://wiki.warframe.com/w/Prime_Vault',
+    items,
+    groups,
+    resurgence: {
+      names: PRIME_RESURGENCE_SNAPSHOT,
+      character: 'Вария',
+      location: 'Базар Мару (Марс)',
+      expiry: null,
+      asOf: buildDate,
+    },
+    formerly,
+    notes: [
+      'Прайм Хранилище — архив Prime-предметов, убранных из таблиц дропа. Часть из них возвращается в Прайм-Возрождении, часть навсегда разблокирована программой «Легенды Прайм» (с 9 декабря 2026).',
+      'Состав Хранилища сверен с таблицей «The Vault» на WARFRAME Wiki. В список включены Deconstructor Prime (идёт в комплекте с Helios Prime) и ошейник Каваса; бывшие в Хранилище и основательские Prime-предметы сюда не входят.',
+      'Ротация Прайм-Возрождения обновляется с warframestat.us при открытии вкладки; если API недоступен, показывается снимок на дату сборки.',
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -734,9 +1053,11 @@ async function main() {
     }
   }
   const dropIndex = buildDropIndex(slim);
+  const vaultSets = computeVaultSets(raw);
 
   const seen = new Set();
   const indexItems = [];
+  const allDetails = [];
   const counts = {};
   const buildDate = new Date().toISOString().slice(0, 10);
 
@@ -761,6 +1082,7 @@ async function main() {
       seen.add(item.uniqueName);
 
       const detail = buildDetail(item, cat, { ruFull, componentsMap, dropIndex });
+      applyVaultStatus(detail, vaultSets);
       // Search-index record uses short keys to keep the initial payload small.
       const names = {};
       for (const locale of LOCALES) {
@@ -777,12 +1099,19 @@ async function main() {
       details.push(detail);
     }
     counts[cat.slug] = details.length;
+    allDetails.push(...details);
     await writeJson(path.join(ITEMS_DIR, `${cat.slug}.json`), details);
     console.log(`[category] ${cat.slug}: ${details.length}`);
   }
 
   await writeJson(path.join(DATA_DIR, 'search-index.json'), { items: indexItems });
   console.log(`[search] ${indexItems.length} items`);
+
+  const vault = buildVault(allDetails, buildDate);
+  await writeJson(path.join(DATA_DIR, 'vault.json'), vault);
+  console.log(
+    `[vault] items=${vault.items.length}, groups=${vault.groups.map((g) => `${g.label}:${g.count}`).join(', ')}, formerly=${vault.formerly.length}`,
+  );
 
   const calc = buildCalculator({ raw, ruFull });
   await writeJson(path.join(DATA_DIR, 'calculator.json'), calc);

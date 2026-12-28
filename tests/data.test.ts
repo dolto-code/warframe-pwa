@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { arcanesForWeapon, isModCompatible, modsForWeapon } from '../src/lib/calc/compat';
 import type {
   CalculatorData,
   ItemDetail,
   Meta,
   PatchNotesData,
   SearchIndexItem,
+  VaultData,
 } from '../src/lib/types';
 
 const root = process.cwd();
@@ -22,6 +24,10 @@ const mods = readData<ItemDetail[]>('items/mods.json');
 const arcanes = readData<ItemDetail[]>('items/arcanes.json');
 const relics = readData<ItemDetail[]>('items/relics.json');
 const notes = readData<PatchNotesData>('patch-notes.json');
+const vault = readData<VaultData>('vault.json');
+const vaultCategories = ['warframes', 'primary', 'secondary', 'melee', 'companions', 'archwing'];
+const allItemDetails = vaultCategories.flatMap((slug) => readData<ItemDetail[]>(`items/${slug}.json`));
+const detailByName = new Map(allItemDetails.map((d) => [d.name, d]));
 
 const names = (items: SearchIndexItem[]) => items.map((i) => i.name);
 
@@ -94,12 +100,29 @@ describe('сгенерированный датасет предметов', () 
 
 describe('датасет калькулятора', () => {
   const mod = (name: string) => calc.mods.find((m) => m.name === name);
+  const weaponByName = (name: string) => calc.weapons.find((w) => w.name === name);
 
-  it('только винтовки и только совместимые моды', () => {
-    // Нижняя граница, а не точное число: после обновления игры винтовок может стать больше.
-    expect(calc.weapons.length).toBeGreaterThanOrEqual(100);
-    expect(calc.weapons.some((w) => w.name === 'Braton Prime')).toBe(true);
+  it('все классы оружия: основное, вторичное и ближний бой', () => {
+    // Нижние границы, а не точные числа: после обновления игры оружия может стать больше.
+    expect(calc.weapons.length).toBeGreaterThanOrEqual(500);
+    expect(weaponByName('Braton Prime')).toBeTruthy();
     expect(calc.weapons.every((w) => w.trigger !== undefined)).toBe(true);
+    for (const slot of ['primary', 'secondary', 'melee']) {
+      expect(calc.weapons.some((w) => w.slot === slot)).toBe(true);
+    }
+    const types = new Set(calc.weapons.map((w) => w.type));
+    for (const type of ['Rifle', 'Shotgun', 'Bow', 'Sniper', 'Launcher', 'Pistol', 'Dual Pistols', 'Throwing', 'Melee']) {
+      expect(types.has(type)).toBe(true);
+    }
+    // Арчвинг и оружие стражей в калькулятор пока не входят.
+    expect(calc.weapons.every((w) => ['primary', 'secondary', 'melee'].includes(w.slot))).toBe(true);
+    const nikana = weaponByName('Nikana Prime');
+    expect(nikana?.slot).toBe('melee');
+    expect(nikana?.magazine).toBeNull();
+    expect(nikana?.reload).toBeNull();
+    expect(weaponByName('Hek')?.slot).toBe('primary');
+    expect(weaponByName('Hek')?.modPool).toBe('shotgun');
+    expect(weaponByName('Lex Prime')?.modPool).toBe('secondary');
   });
 
   it('канонические значения модов, а не «Expert»-варианты', () => {
@@ -117,13 +140,65 @@ describe('датасет калькулятора', () => {
     }
     expect(mod('Galvanized Chamber')?.conditional?.kind).toBe('multishotPerStack');
     expect(mod('Galvanized Aptitude')?.conditional?.kind).toBe('damagePerStatusStack');
+    expect(mod('Galvanized Hell')?.conditional?.kind).toBe('multishotPerStack');
+    expect(mod('Galvanized Savvy')?.conditional?.kind).toBe('damagePerStatusStack');
+    expect(mod('Galvanized Diffusion')?.conditional?.kind).toBe('multishotPerStack');
+    expect(mod('Galvanized Shot')?.conditional?.kind).toBe('damagePerStatusStack');
+    expect(mod('Condition Overload')?.conditional?.kind).toBe('damagePerStatus');
+    expect(mod('Galvanized Steel')?.conditional?.kind).toBe('critDamagePerStack');
     expect(calc.arcanes.map((a) => a.name).sort()).toEqual([
+      'Conjunction Voltage',
+      'Longbow Sharpshot',
       'Primary Blight',
       'Primary Deadhead',
       'Primary Dexterity',
       'Primary Frostbite',
       'Primary Merciless',
+      'Secondary Deadhead',
+      'Secondary Dexterity',
+      'Secondary Merciless',
+      'Shotgun Vendetta',
     ]);
+  });
+
+  it('моды и арканы подбираются под класс оружия', () => {
+    const hek = weaponByName('Hek')!;
+    const hekMods = modsForWeapon(calc.mods, hek);
+    expect(hekMods.map((m) => m.name)).toContain('Point Blank');
+    expect(hekMods.map((m) => m.name)).toContain("Hell's Chamber");
+    expect(hekMods.map((m) => m.name)).toContain('Galvanized Hell');
+    expect(hekMods.map((m) => m.name)).not.toContain('Serration');
+    expect(hekMods.map((m) => m.name)).not.toContain('Hornet Strike');
+    expect(hekMods.every((m) => isModCompatible(m, hek))).toBe(true);
+
+    const lex = weaponByName('Lex Prime')!;
+    const lexMods = modsForWeapon(calc.mods, lex).map((m) => m.name);
+    expect(lexMods).toContain('Hornet Strike');
+    expect(lexMods).toContain('Barrel Diffusion');
+    expect(lexMods).toContain('Galvanized Diffusion');
+    expect(lexMods).not.toContain('Serration');
+    expect(lexMods).not.toContain('Point Blank');
+
+    const nikana = weaponByName('Nikana Prime')!;
+    const nikanaMods = modsForWeapon(calc.mods, nikana).map((m) => m.name);
+    expect(nikanaMods).toContain('Pressure Point');
+    expect(nikanaMods).toContain('Condition Overload');
+    expect(nikanaMods).toContain('Galvanized Steel');
+    expect(nikanaMods).not.toContain('Serration');
+    expect(nikanaMods).not.toContain('Hornet Strike');
+
+    // У каждого оружия есть хотя бы один совместимый мод — иначе им нельзя пользоваться в калькуляторе.
+    const withoutMods = calc.weapons.filter((w) => modsForWeapon(calc.mods, w).length === 0).map((w) => w.name);
+    expect(withoutMods).toEqual([]);
+
+    expect(arcanesForWeapon(calc.arcanes, hek).map((a) => a.name)).toEqual(['Shotgun Vendetta']);
+    expect(arcanesForWeapon(calc.arcanes, weaponByName('Dread')!).map((a) => a.name)).toEqual(['Longbow Sharpshot']);
+    const lexArcanes = arcanesForWeapon(calc.arcanes, lex).map((a) => a.name);
+    expect(lexArcanes).toContain('Conjunction Voltage');
+    expect(lexArcanes).toContain('Secondary Merciless');
+    expect(lexArcanes).not.toContain('Primary Merciless');
+    expect(arcanesForWeapon(calc.arcanes, nikana)).toEqual([]);
+    expect(arcanesForWeapon(calc.arcanes, weaponByName('Braton Prime')!).map((a) => a.name)).toContain('Primary Merciless');
   });
 });
 
@@ -153,5 +228,73 @@ describe('патч-ноуты', () => {
   it('есть признак машинного перевода и ссылки на оригинал', () => {
     expect(['google-free', 'google-cloud', 'deepl']).toContain(notes.provider);
     expect(notes.notes.every((n) => n.url.startsWith('https://'))).toBe(true);
+  });
+});
+
+describe('Прайм Хранилище', () => {
+  it('состав согласован с группами и включает ключевые предметы', () => {
+    expect(vault.items.length).toBeGreaterThanOrEqual(90);
+    expect(vault.items.length).toBe(vault.groups.reduce((sum, g) => sum + g.count, 0));
+    const names = new Set(vault.items.map((i) => i.name));
+    for (const name of ['Atlas Prime', 'Hydroid Prime', 'Nami Skyla Prime', 'Deconstructor Prime', 'Kavasa Prime Kubrow Collar']) {
+      expect(names.has(name), name).toBe(true);
+    }
+    // Бывшие в Хранилище (Prime Legends), основательские и не-Prime предметы сюда не входят.
+    for (const name of ['Ash Prime', 'Carrier Prime', 'Sweeper Prime', 'Excalibur Prime', 'Lato Prime', 'Skana Prime', 'Braton Prime']) {
+      expect(names.has(name), name).toBe(false);
+    }
+    expect([...new Set(vault.items.map((i) => i.cat))].sort()).toEqual([...vaultCategories].sort());
+    expect(vault.groups.map((g) => g.label)).toEqual([
+      'Варфреймы',
+      'Основное оружие',
+      'Вторичное оружие',
+      'Ближний бой',
+      'Компаньоны и стражи',
+      'Арчвинг',
+    ]);
+    for (const item of vault.items) {
+      expect(item.name).toBeTruthy();
+      expect(item.nameRu).toBeTruthy();
+      expect(item.type).toBeTruthy();
+      expect(item.cat).toBeTruthy();
+    }
+  });
+
+  it('ротация Возрождения — подмножество Хранилища; бывшие предметы размечены', () => {
+    const names = new Set(vault.items.map((i) => i.name));
+    expect(vault.resurgence.names.length).toBeGreaterThan(0);
+    expect(vault.resurgence.names.every((n) => names.has(n))).toBe(true);
+    const former = new Map(vault.formerly.map((f) => [f.name, f]));
+    expect(former.get('Ash Prime')?.primeLegend).toBe(true);
+    expect(former.get('Valkyr Prime')?.primeLegend).toBe(false);
+    expect(former.get('Sweeper Prime')?.primeLegend).toBe(true);
+    expect(former.has('Atlas Prime')).toBe(false);
+    expect(former.has('Braton Prime')).toBe(false);
+    for (const f of vault.formerly) {
+      expect(detailByName.get(f.name)?.formerVaulted).toBe(true);
+    }
+  });
+
+  it('флаги предметов: текущее Хранилище, Легенды Прайм и основательские', () => {
+    for (const item of vault.items) {
+      if (item.manual) continue;
+      const detail = detailByName.get(item.name);
+      expect(detail, item.name).toBeTruthy();
+      expect(detail?.vaulted, item.name).toBe(true);
+    }
+    expect(detailByName.get('Atlas Prime')?.vaulted).toBe(true);
+    expect(detailByName.get('Deconstructor Prime')?.vaulted).toBe(true);
+    expect(detailByName.get('Ash Prime')?.vaulted).toBe(false);
+    expect(detailByName.get('Ash Prime')?.formerVaulted).toBe(true);
+    expect(detailByName.get('Ash Prime')?.primeLegend).toBe(true);
+    expect(detailByName.get('Valkyr Prime')?.vaulted).toBe(false);
+    expect(detailByName.get('Valkyr Prime')?.formerVaulted).toBe(true);
+    expect(detailByName.get('Valkyr Prime')?.primeLegend).toBeFalsy();
+    expect(detailByName.get('Sweeper Prime')?.vaulted).toBe(false);
+    expect(detailByName.get('Sweeper Prime')?.formerVaulted).toBe(true);
+    expect(detailByName.get('Sweeper Prime')?.primeLegend).toBe(true);
+    expect(detailByName.get('Excalibur Prime')?.vaulted).toBe(false);
+    expect(detailByName.get('Excalibur Prime')?.formerVaulted).toBeFalsy();
+    expect(detailByName.get('Braton Prime')?.vaulted).toBeFalsy();
   });
 });

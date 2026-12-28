@@ -32,6 +32,7 @@ const PATHS: Record<string, string> = {
   trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6m5 4v6m4-6v6',
   card: 'M2 5h20v14H2V5Zm0 4h20',
   orb: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-6a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  vault: 'M3 4h18v5H3V4Zm2 5v11h14V9M9 13h6',
 };
 
 export function Icon({ name, size = 20, class: className = '', title }: IconProps) {

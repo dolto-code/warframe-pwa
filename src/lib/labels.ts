@@ -28,6 +28,8 @@ const TYPE_LABELS: Record<string, string> = {
   'Arch-Melee': 'Арч-клинок',
   Sentinel: 'Страж',
   'Sentinel Weapon': 'Оружие стража',
+  'Companion Weapon': 'Оружие компаньона',
+  'Kubrow Attachment': 'Ошейник кубрау',
   Pet: 'Компаньон',
   Relic: 'Реликвия',
   Mod: 'Мод',

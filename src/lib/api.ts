@@ -91,6 +91,24 @@ export interface VoidTrader {
   active?: boolean;
 }
 
+export interface VaultTraderItem {
+  /** Внутренний путь предмета: помогает отличить вещи от наборов и косметики. */
+  uniqueName?: string;
+  item?: string;
+  ducats?: number | null;
+  credits?: number | null;
+}
+
+export interface VaultTrader {
+  id?: string;
+  activation?: string;
+  expiry?: string;
+  character?: string;
+  location?: string;
+  inventory?: VaultTraderItem[];
+  active?: boolean;
+}
+
 export interface SteelPath {
   currentReward?: { name?: string; cost?: number };
   activation?: string;
@@ -162,6 +180,11 @@ async function fetchJson<T>(path: string, timeoutMs = REQUEST_TIMEOUT): Promise<
   });
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   return (await res.json()) as T;
+}
+
+/** Текущая ротация Варии (Прайм-Возрождение). Отдельный лёгкий запрос — отвечает быстро. */
+export async function fetchVaultTrader(): Promise<VaultTrader> {
+  return fetchJson<VaultTrader>('vaultTrader', 8000);
 }
 
 const RESOURCES = [

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@11.28.5",
-  "description": "Неофициальный русскоязычный PWA-справочник, калькулятор и центр активностей Warframe",
+  "description": "Неофициальный русскоязычный PWA-справочник Warframe: активности, предметы, Прайм Хранилище, маркет, калькулятор и патч-ноуты",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",

@@ -18,6 +18,9 @@ const weapon: CalcWeapon = {
   image: null,
   masteryReq: 0,
   trigger: 'Auto',
+  slot: 'primary',
+  modPool: 'primary',
+  type: 'Rifle',
   damage: { impact: 10, puncture: 10, slash: 10 },
   totalDamage: 30,
   critChance: 0.2,
@@ -29,11 +32,51 @@ const weapon: CalcWeapon = {
   multishot: 1,
 };
 
+const shotgun: CalcWeapon = {
+  ...weapon,
+  id: 'test-shotgun',
+  name: 'Test Shotgun',
+  nameRu: 'Тестовый дробовик',
+  slot: 'primary',
+  modPool: 'shotgun',
+  type: 'Shotgun',
+  damage: { impact: 60, slash: 15 },
+  totalDamage: 75,
+  critChance: 0.1,
+  critMult: 2,
+  statusChance: 0.2,
+  fireRate: 2,
+  magazine: 4,
+  reload: 2,
+  multishot: 7,
+};
+
+const melee: CalcWeapon = {
+  ...weapon,
+  id: 'test-melee',
+  name: 'Test Melee',
+  nameRu: 'Тестовый клинок',
+  slot: 'melee',
+  modPool: 'melee',
+  type: 'Melee',
+  damage: { slash: 100, puncture: 20 },
+  totalDamage: 120,
+  critChance: 0.2,
+  critMult: 2,
+  statusChance: 0.2,
+  fireRate: 2,
+  magazine: null,
+  reload: null,
+  multishot: 1,
+};
+
 function mkMod(id: string, effects: Effects, conditional: Conditional | null = null): CalcMod {
   return {
     id,
     name: id,
     nameRu: id,
+    modType: 'Primary Mod',
+    compat: 'Rifle',
     rarity: 'Rare',
     polarity: null,
     drain: 4,
@@ -56,12 +99,17 @@ const mods = [
   mkMod('fire_rate', { fireRate: 1.0 }),
   mkMod('galv_chamber', { multishot: 0.8 }, { kind: 'multishotPerStack', perStack: 0.3, maxStacks: 5, label: '' }),
   mkMod('galv_aptitude', { statusChance: 0.8 }, { kind: 'damagePerStatusStack', perStatus: 0.4, maxStacks: 2, maxStatuses: 5, label: '' }),
+  mkMod('cond_overload', {}, { kind: 'damagePerStatus', perStatus: 0.8, maxStacks: 1, maxStatuses: 5, label: '' }),
+  mkMod('galv_steel', { critChance: 1.1 }, { kind: 'critDamagePerStack', perStack: 0.3, maxStacks: 4, label: '' }),
+  mkMod('longbow', {}, { kind: 'damageFlat', perStack: 3, maxStacks: 1, label: '' }),
+  mkMod('vendetta', {}, { kind: 'multishotFlat', perStack: 1.8, maxStacks: 1, label: '' }),
 ];
 
 const arcaneMerciless: CalcArcane = {
   id: 'merciless',
   name: 'Primary Merciless',
   nameRu: 'Primary Merciless',
+  arcaneType: 'Primary Arcane',
   rarity: 'Rare',
   maxRank: 5,
   stats: [],
@@ -72,16 +120,29 @@ const arcaneFrostbite: CalcArcane = {
   id: 'frostbite',
   name: 'Primary Frostbite',
   nameRu: 'Primary Frostbite',
+  arcaneType: 'Primary Arcane',
   rarity: 'Rare',
   maxRank: 5,
   stats: [],
   conditional: { kind: 'critDamageAndMultishotPerStack', critDamagePerStack: 0.03, multishotPerStack: 0.0225, maxStacks: 40, label: '' },
 };
 
+const arcaneVoltage: CalcArcane = {
+  id: 'voltage',
+  name: 'Conjunction Voltage',
+  nameRu: 'Conjunction Voltage',
+  arcaneType: 'Secondary Arcane',
+  rarity: 'Rare',
+  maxRank: 5,
+  stats: [],
+  conditional: { kind: 'multishotPerStack', perStack: 0.03, maxStacks: 40, label: '' },
+};
+
 const modsMap = modsToMap(mods);
 const arcanesMap = new Map([
   [arcaneMerciless.id, arcaneMerciless],
   [arcaneFrostbite.id, arcaneFrostbite],
+  [arcaneVoltage.id, arcaneVoltage],
 ]);
 
 const neutral: TargetState = { faction: 'tenno', armor: 0 };
@@ -89,7 +150,7 @@ const grineer: TargetState = { faction: 'grineer', armor: 0 };
 const grineerArmored: TargetState = { faction: 'grineer', armor: 675 };
 
 function build(modIds: string[], extra: Partial<BuildState> = {}): BuildState {
-  return { modIds, arcaneId: null, arcaneStacks: 0, condStacks: {}, aptitudeStatuses: 0, ...extra };
+  return { modIds, arcaneId: null, arcaneStacks: 0, condStacks: {}, statusCount: 0, ...extra };
 }
 
 function calc(b: BuildState, target: TargetState = neutral) {
@@ -216,12 +277,12 @@ describe('калькулятор урона: условные моды и арк
 
   it('Galvanized Aptitude: +40% за тип статуса × стаки (до 2) и складывается с Serration', () => {
     const r = calc(
-      build(['serration', 'galv_aptitude'], { condStacks: { galv_aptitude: 2 }, aptitudeStatuses: 3 }),
+      build(['serration', 'galv_aptitude'], { condStacks: { galv_aptitude: 2 }, statusCount: 3 }),
     );
     expect(r.damageBonus).toBeCloseTo(1.65 + 0.4 * 2 * 3);
     expect(r.rawPerShotNoCrit).toBeCloseTo(30 * 5.05);
     expect(r.avgShot).toBeCloseTo(30 * 5.05 * 1.2);
-    const zeroStatuses = calc(build(['galv_aptitude'], { condStacks: { galv_aptitude: 2 }, aptitudeStatuses: 0 }));
+    const zeroStatuses = calc(build(['galv_aptitude'], { condStacks: { galv_aptitude: 2 }, statusCount: 0 }));
     expect(zeroStatuses.damageBonus).toBeCloseTo(0);
   });
 
@@ -239,5 +300,78 @@ describe('калькулятор урона: условные моды и арк
     expect(r.multishot).toBeCloseTo(1 + 0.0225 * 40);
     expect(r.critAvgMult).toBeCloseTo(1 + 0.2 * (4.4 - 1));
     expect(r.avgShot).toBeCloseTo(30 * 1.9 * 1.68);
+  });
+});
+
+describe('калькулятор урона: классы оружия', () => {
+  it('дробовик: базовый мультишот 7 и аддитивный мод на мультишот', () => {
+    const r = computeBuild(shotgun, build(['split_chamber']), modsMap, arcanesMap, neutral);
+    expect(r.multishot).toBeCloseTo(7 * 1.9);
+    expect(r.rawPerShotNoCrit).toBeCloseTo(75 * 7 * 1.9);
+    expect(r.critAvgMult).toBeCloseTo(1.1);
+    expect(r.avgShot).toBeCloseTo(75 * 7 * 1.9 * 1.1);
+    expect(r.burstDps).toBeCloseTo(75 * 7 * 1.9 * 1.1 * 2);
+    // Магазин 4, скорострельность 2/с → стрельба 2 с, перезарядка 2 с → половина залпового DPS.
+    expect(r.sustainedDps).toBeCloseTo((75 * 7 * 1.9 * 1.1 * 2) / 2);
+  });
+
+  it('ближний бой: мультишот 1, нет перезарядки, скорость атаки от модов', () => {
+    const r = computeBuild(melee, build(['serration', 'fire_rate']), modsMap, arcanesMap, neutral);
+    expect(r.multishot).toBe(1);
+    expect(r.magazine).toBe(0);
+    expect(r.reload).toBe(0);
+    expect(r.fireRate).toBeCloseTo(4);
+    expect(r.sustainedDps).toBeCloseTo(r.burstDps);
+    expect(r.rawPerShotNoCrit).toBeCloseTo(120 * 2.65);
+    expect(r.burstDps).toBeCloseTo(120 * 2.65 * 1.2 * 4);
+  });
+
+  it('ближний бой: моды на мультишот не применяются', () => {
+    const r = computeBuild(melee, build(['split_chamber']), modsMap, arcanesMap, neutral);
+    expect(r.multishot).toBe(1);
+    expect(r.rawPerShotNoCrit).toBeCloseTo(120);
+  });
+
+  it('Condition Overload: +80% урона за каждый тип статуса на цели', () => {
+    const r = computeBuild(melee, build(['cond_overload'], { statusCount: 3 }), modsMap, arcanesMap, neutral);
+    expect(r.damageBonus).toBeCloseTo(0.8 * 3);
+    expect(r.rawPerShotNoCrit).toBeCloseTo(120 * 3.4);
+    expect(r.avgShot).toBeCloseTo(120 * 3.4 * 1.2);
+    const none = computeBuild(melee, build(['cond_overload'], { statusCount: 0 }), modsMap, arcanesMap, neutral);
+    expect(none.damageBonus).toBeCloseTo(0);
+    const capped = computeBuild(melee, build(['cond_overload'], { statusCount: 99 }), modsMap, arcanesMap, neutral);
+    expect(capped.damageBonus).toBeCloseTo(0.8 * 5);
+  });
+
+  it('Galvanized Steel: +110% шанса крита и +30% крит-урона за стак, до 4', () => {
+    const r = computeBuild(melee, build(['galv_steel'], { condStacks: { galv_steel: 4 } }), modsMap, arcanesMap, neutral);
+    expect(r.critChance).toBeCloseTo(0.2 * 2.1);
+    expect(r.critMult).toBeCloseTo(2 * (1 + 0.3 * 4));
+    expect(r.critAvgMult).toBeCloseTo(1 + 0.2 * 2.1 * (4.4 - 1));
+    expect(r.avgShot).toBeCloseTo(120 * (1 + 0.2 * 2.1 * 3.4));
+    const capped = computeBuild(melee, build(['galv_steel'], { condStacks: { galv_steel: 99 } }), modsMap, arcanesMap, neutral);
+    expect(capped.critMult).toBeCloseTo(2 * (1 + 0.3 * 4));
+  });
+
+  it('Longbow Sharpshot: +300% урона (damageFlat)', () => {
+    const r = computeBuild(weapon, build(['longbow'], { condStacks: { longbow: 1 } }), modsMap, arcanesMap, neutral);
+    expect(r.damageBonus).toBeCloseTo(3);
+    expect(r.rawPerShotNoCrit).toBeCloseTo(30 * 4);
+    const zero = computeBuild(weapon, build(['longbow'], { condStacks: { longbow: 0 } }), modsMap, arcanesMap, neutral);
+    expect(zero.damageBonus).toBeCloseTo(0);
+  });
+
+  it('Shotgun Vendetta: +180% мультишота (multishotFlat)', () => {
+    const r = computeBuild(shotgun, build(['vendetta'], { condStacks: { vendetta: 1 } }), modsMap, arcanesMap, neutral);
+    expect(r.multishot).toBeCloseTo(7 * (1 + 1.8));
+    const zero = computeBuild(shotgun, build(['vendetta'], { condStacks: { vendetta: 0 } }), modsMap, arcanesMap, neutral);
+    expect(zero.multishot).toBeCloseTo(7);
+  });
+
+  it('Secondary Arcane Conjunction Voltage: +3% мультишота за стак, до 40', () => {
+    const r = computeBuild(shotgun, build([], { arcaneId: 'voltage', arcaneStacks: 40 }), modsMap, arcanesMap, neutral);
+    expect(r.multishot).toBeCloseTo(7 * (1 + 0.03 * 40));
+    const capped = computeBuild(shotgun, build([], { arcaneId: 'voltage', arcaneStacks: 999 }), modsMap, arcanesMap, neutral);
+    expect(capped.multishot).toBeCloseTo(7 * (1 + 0.03 * 40));
   });
 });

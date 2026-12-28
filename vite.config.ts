@@ -29,7 +29,7 @@ export default defineConfig({
         name: 'Тэнно·Справка — Warframe PWA',
         short_name: 'Тэнно',
         description:
-          'Неофициальный русскоязычный справочник Warframe: активности, предметы и дроп, цены warframe.market, калькулятор урона и патч-ноуты.',
+          'Неофициальный русскоязычный справочник Warframe: активности, предметы и дроп, Прайм Хранилище, цены warframe.market, калькулятор урона и патч-ноуты.',
         lang: 'ru',
         dir: 'ltr',
         start_url: './',

@@ -1,4 +1,4 @@
-export type TabId = 'activities' | 'search' | 'market' | 'calculator' | 'patches';
+export type TabId = 'activities' | 'search' | 'vault' | 'market' | 'calculator' | 'patches';
 
 export type LocaleCode = 'ru' | 'uk' | 'de' | 'fr' | 'es' | 'it' | 'pl' | 'pt' | 'ja' | 'ko' | 'zh' | 'tc' | 'tr' | 'th';
 
@@ -79,6 +79,10 @@ export interface ItemDetail {
   tradable: boolean | null;
   isPrime?: boolean;
   vaulted?: boolean;
+  /** Предмет был в Прайм Хранилище, но больше в него не входит (Prime Legends / снят с хранения). */
+  formerVaulted?: boolean;
+  /** Доступен навсегда по программе «Легенды Прайм». */
+  primeLegend?: boolean;
   image: string | null;
   description: string;
   descriptionEn?: string;
@@ -214,7 +218,11 @@ export type ConditionalKind =
   | 'multishotPerStack'
   | 'damagePerStatusStack'
   | 'damagePerStack'
-  | 'critDamageAndMultishotPerStack';
+  | 'critDamageAndMultishotPerStack'
+  | 'damagePerStatus'
+  | 'critDamagePerStack'
+  | 'damageFlat'
+  | 'multishotFlat';
 
 export interface Conditional {
   kind: ConditionalKind;
@@ -234,14 +242,20 @@ export interface CalcWeapon {
   image: string | null;
   masteryReq: number | null;
   trigger: string | null;
+  /** Группа в интерфейсе: основное / вторичное / ближний бой. */
+  slot: 'primary' | 'secondary' | 'melee';
+  /** Пул совместимых модов: винтовки/луки/снайперки/ракетницы, дробовики, пистолеты, ближний бой. */
+  modPool: 'primary' | 'shotgun' | 'secondary' | 'melee';
+  /** Тип оружия из данных WFCD (Rifle, Shotgun, Bow, Pistol, Melee и т.д.). */
+  type: string | null;
   damage: Partial<Record<DamageType, number>>;
   totalDamage: number;
   critChance: number;
   critMult: number;
   statusChance: number;
   fireRate: number;
-  magazine: number;
-  reload: number;
+  magazine: number | null;
+  reload: number | null;
   multishot: number;
 }
 
@@ -249,6 +263,10 @@ export interface CalcMod {
   id: string;
   name: string;
   nameRu: string;
+  /** Primary Mod / Shotgun Mod / Secondary Mod / Melee Mod. */
+  modType: string;
+  /** Значение compatName из WFCD (Rifle, Shotgun, Pistol, Melee и т.д.). */
+  compat: string;
   rarity: string | null;
   polarity: string | null;
   drain: number | null;
@@ -262,6 +280,8 @@ export interface CalcArcane {
   id: string;
   name: string;
   nameRu: string;
+  /** Primary Arcane / Secondary Arcane / Shotgun Arcane / Bow Arcane. */
+  arcaneType: string;
   rarity: string | null;
   maxRank: number;
   stats: string[];
@@ -282,10 +302,64 @@ export interface BuildState {
   arcaneId: string | null;
   arcaneStacks: number;
   condStacks: Record<string, number>;
-  aptitudeStatuses: number;
+  /** Число типов статусов на цели для Condition Overload / Galvanized Aptitude / Shotgun / Galvanized Shot. */
+  statusCount: number;
 }
 
 export interface TargetState {
   faction: string;
   armor: number;
+}
+
+// ---------------------------------------------------------------------------
+// Прайм Хранилище
+// ---------------------------------------------------------------------------
+
+export interface VaultItem {
+  id: string;
+  name: string;
+  nameRu: string;
+  cat: string;
+  type: string | null;
+  image: string | null;
+  masteryReq: number | null;
+  marketSlug: string | null;
+  wikiUrl: string | null;
+  /** Предмета нет в общей базе поиска — карточка строится по данным Хранилища. */
+  manual?: boolean;
+  descriptionRu?: string;
+  note?: string;
+}
+
+export interface VaultFormerItem {
+  id: string | null;
+  name: string;
+  nameRu: string;
+  cat: string;
+  type: string | null;
+  /** Доступен навсегда по программе «Легенды Прайм». */
+  primeLegend: boolean;
+  note?: string;
+}
+
+export interface VaultResurgence {
+  names: string[];
+  character: string | null;
+  location: string | null;
+  expiry: string | null;
+  asOf: string;
+}
+
+export interface VaultData {
+  generatedAt: string;
+  sourceDate: string;
+  source: string;
+  sourceUrl: string;
+  items: VaultItem[];
+  groups: { slug: string; label: string; count: number }[];
+  /** Снимок текущей ротации Прайм-Возрождения на дату сборки. */
+  resurgence: VaultResurgence;
+  /** Предметы, которые были в Хранилище, но больше в него не входят. */
+  formerly: VaultFormerItem[];
+  notes: string[];
 }

@@ -35,7 +35,7 @@ function dropGroups(detail: ItemDetail): { label: string; items: ItemDetail['dro
   return [...groups.entries()].map(([label, items]) => ({ label, items }));
 }
 
-function ItemModal({
+export function ItemModal({
   item,
   detail,
   loading,
@@ -103,6 +103,9 @@ function ItemModal({
                 {d?.rarity ? <span class={`badge rarity-${rarityClass(d.rarity)}`}>{rarityLabel(d.rarity)}</span> : null}
                 {d?.isPrime ? <span class="badge badge-gold">Prime</span> : null}
                 {d?.vaulted ? <span class="badge badge-danger">В хранилище</span> : null}
+                {d?.formerVaulted ? (
+                  <span class="badge badge-gold">{d.primeLegend ? 'Легенды Прайм' : 'Больше не в хранилище'}</span>
+                ) : null}
                 {d?.masteryReq ? <span class="badge badge-muted">Мастерство: {d.masteryReq}</span> : null}
                 {d?.tradable === true ? <span class="badge badge-muted">Обмен</span> : null}
               </div>

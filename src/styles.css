@@ -2544,3 +2544,349 @@ input[type="range"] {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Прайм Хранилище                                                     */
+/* ------------------------------------------------------------------ */
+
+.badge-good {
+  background: rgba(120, 230, 170, 0.12);
+  color: #a8f0c8;
+  border-color: rgba(120, 230, 170, 0.28);
+}
+
+.vault-rotation {
+  border: 1px solid rgba(232, 184, 90, 0.28);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  background: linear-gradient(120deg, rgba(232, 184, 90, 0.08), rgba(17, 23, 41, 0.55) 55%);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.vault-rotation-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vault-rotation-head h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--gold-strong);
+  margin: 0;
+}
+
+.vault-rotation-head p {
+  margin-top: 4px;
+}
+
+.vault-rotation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+}
+
+.vault-rotation-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(17, 23, 41, 0.72);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+
+.vault-rotation-item:hover {
+  border-color: rgba(232, 184, 90, 0.4);
+  background: rgba(27, 37, 66, 0.85);
+  transform: translateY(-1px);
+}
+
+.vault-rotation-item > .icon {
+  color: var(--dim);
+  flex: none;
+  margin-left: auto;
+}
+
+.vault-rotation-thumb {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  flex: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 30% 20%, rgba(232, 184, 90, 0.16), rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border);
+}
+
+.vault-rotation-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.vault-rotation-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.vault-rotation-text b {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.vault-rotation-text .result-latin {
+  font-size: 0.7rem;
+}
+
+.vault-rotation-loading {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  border-color: var(--border);
+  background: rgba(17, 23, 41, 0.55);
+}
+
+.vault-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vault-toolbar .filter-row {
+  margin-top: 0;
+}
+
+.vault-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.vault-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vault-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.vault-group-head h2 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.vault-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 9px;
+}
+
+.vault-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: rgba(17, 23, 41, 0.62);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+
+.vault-card:hover {
+  border-color: rgba(232, 184, 90, 0.38);
+  background: rgba(27, 37, 66, 0.82);
+  transform: translateY(-1px);
+}
+
+.vault-card > .icon {
+  color: var(--dim);
+  flex: none;
+  margin-left: auto;
+}
+
+.vault-card-thumb {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  flex: none;
+  border-radius: 11px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 30% 20%, rgba(232, 184, 90, 0.15), rgba(255, 255, 255, 0.025));
+  border: 1px solid var(--border);
+}
+
+.vault-card-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.vault-card-letter {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--gold);
+  opacity: 0.8;
+}
+
+.vault-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vault-card-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.vault-card-body .badge-row {
+  margin-top: 4px;
+}
+
+.vault-card-note {
+  font-size: 0.72rem;
+  color: var(--dim);
+  margin-top: 2px;
+}
+
+.vault-former-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.vault-former-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.vault-former-item:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.vault-former-item.is-legend {
+  color: var(--text);
+}
+
+.vault-former-item .badge {
+  font-size: 0.64rem;
+  padding: 1px 6px;
+}
+
+.vault-former-name {
+  overflow-wrap: anywhere;
+}
+
+.vault-former p {
+  margin-top: 9px;
+  line-height: 1.5;
+}
+
+.vault-source {
+  line-height: 1.55;
+  margin-top: -4px;
+}
+
+.vault-source a {
+  color: var(--gold-strong);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Шесть вкладок в шапке: на средних экранах даём навигации прокрутку. */
+.tabs-desktop {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs-desktop::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 1000px) and (min-width: 721px) {
+  .topbar-inner {
+    gap: 14px;
+    padding: 10px 16px;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .tabs-desktop {
+    gap: 2px;
+  }
+
+  .tab {
+    padding: 7px 8px;
+    font-size: 0.82rem;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 720px) {
+  .tabs-mobile .tab {
+    font-size: 0.6rem;
+  }
+
+  .vault-rotation {
+    padding: 12px;
+  }
+
+  .vault-rotation-grid,
+  .vault-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vault-card {
+    padding: 9px 10px;
+  }
+}
