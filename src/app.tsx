@@ -41,19 +41,15 @@ function BrandMark() {
     <svg class="brand-mark" viewBox="0 0 64 64" width="38" height="38" aria-hidden="true">
       <defs>
         <linearGradient id="brand-gold" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#ffe6a3" />
-          <stop offset="0.55" stop-color="#e7b95a" />
-          <stop offset="1" stop-color="#b47a24" />
-        </linearGradient>
-        <linearGradient id="brand-cyan" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#8ff4ff" />
-          <stop offset="1" stop-color="#2aa6c9" />
+          <stop offset="0" stop-color="#fff5d4" />
+          <stop offset="0.5" stop-color="#f4cc63" />
+          <stop offset="1" stop-color="#c58f2f" />
         </linearGradient>
       </defs>
-      <circle cx="32" cy="32" r="29" fill="#0b1020" stroke="url(#brand-cyan)" stroke-width="1.5" opacity="0.9" />
+      <circle cx="32" cy="32" r="29" fill="#0a0907" stroke="url(#brand-gold)" stroke-width="1.5" opacity="0.9" />
       <path d="M32 9c5.5 9.4 12.3 15.8 21 19-8.7 3.2-15.5 9.6-21 19-5.5-9.4-12.3-15.8-21-19 8.7-3.2 15.5-9.6 21-19Z" fill="none" stroke="url(#brand-gold)" stroke-width="2" />
       <path d="M32 19c3.2 5.8 7.3 9.9 13 13-5.7 3.1-9.8 7.2-13 13-3.2-5.8-7.3-9.9-13-13 5.7-3.1 9.8-7.2 13-13Z" fill="url(#brand-gold)" opacity="0.9" />
-      <circle cx="32" cy="32" r="3.4" fill="#0b1020" />
+      <circle cx="32" cy="32" r="3.4" fill="#0a0907" />
     </svg>
   );
 }

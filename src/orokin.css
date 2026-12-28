@@ -1,0 +1,990 @@
+/* PrimeWiki — тема «Орокин»: чёрный, слоновая кость, золото. */
+
+:root {
+  --bg: #050504;
+  --bg-2: #0b0a07;
+  --surface: #1b1813;
+  --surface-2: #231f18;
+  --surface-3: #2e281e;
+  --border: rgba(250, 244, 230, 0.17);
+  --border-strong: rgba(232, 190, 100, 0.5);
+  --text: #fffdf7;
+  --muted: #e2dbcc;
+  --dim: #b8ae9c;
+  --gold: #efc55c;
+  --gold-strong: #ffefc4;
+  --gold-soft: rgba(239, 197, 92, 0.16);
+  --cyan: #f4dc9c;
+  --cyan-soft: rgba(239, 197, 92, 0.15);
+  --danger: #e8ad98;
+  --danger-soft: rgba(210, 130, 100, 0.14);
+  --success: #edd9a4;
+  --success-soft: rgba(227, 185, 85, 0.14);
+  --purple: #e2d2ad;
+  --shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --ivory: #faf5ea;
+  --ivory-soft: rgba(250, 245, 234, 0.15);
+  --orn: #ffd36a;
+}
+
+body {
+  background-color: #050504;
+  background-image:
+    url("./assets/orokin/medallion.svg"),
+    url("./assets/orokin/tile.svg"),
+    radial-gradient(1100px 600px at 85% -12%, rgba(232, 190, 100, 0.2), transparent 62%),
+    radial-gradient(900px 520px at -8% 0%, rgba(250, 245, 234, 0.07), transparent 55%),
+    radial-gradient(800px 520px at 50% 112%, rgba(232, 190, 100, 0.09), transparent 64%),
+    linear-gradient(180deg, #0b0a07 0%, #060504 55%, #040403 100%);
+  background-repeat: no-repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-position: right -250px top -270px, center top, center, center, center, center;
+  background-size: 900px auto, 300px auto, cover, cover, cover, cover;
+  background-attachment: fixed;
+  color: var(--text);
+}
+
+::selection {
+  background: rgba(212, 175, 55, 0.38);
+  color: #fffdf6;
+}
+
+a {
+  color: var(--gold);
+}
+a:hover {
+  color: var(--gold-strong);
+}
+:focus-visible {
+  outline-color: var(--gold);
+}
+
+/* ---------- Шапка ---------- */
+
+.topbar {
+  background: rgba(8, 7, 5, 0.95);
+  border-bottom-color: rgba(212, 175, 55, 0.26);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
+}
+.topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 1%, rgba(212, 175, 55, 0.62) 22%, rgba(255, 248, 232, 0.92) 50%, rgba(212, 175, 55, 0.62) 78%, transparent 99%) left top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 4%, rgba(246, 241, 230, 0.5) 30%, rgba(246, 241, 230, 0.5) 70%, transparent 96%) center bottom / 64% 1px no-repeat;
+  opacity: 0.95;
+}
+.brand-mark {
+  filter: drop-shadow(0 0 16px rgba(239, 197, 92, 0.34));
+}
+.brand-mark svg > circle:first-of-type {
+  fill: #070706 !important;
+  stroke: #f4cc63 !important;
+  opacity: 1 !important;
+}
+.brand-mark svg > circle:last-of-type {
+  fill: #0a0907 !important;
+}
+.brand-title {
+  background: linear-gradient(90deg, #fffefa 0%, #fffefa 54%, #f4d78c 56%, #e0b247 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: 0.015em;
+}
+.brand-sub {
+  color: #cfc6b5;
+  letter-spacing: 0.11em;
+}
+.tab {
+  color: #d9d0c0;
+}
+.tab:hover {
+  color: #fffdf7;
+  background: rgba(246, 241, 230, 0.06);
+}
+.tab.active {
+  color: #fffaf0;
+  background: linear-gradient(180deg, rgba(246, 241, 230, 0.16), rgba(246, 241, 230, 0.045));
+  border-color: rgba(212, 175, 55, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 251, 238, 0.2), 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+.tabs-desktop .tab.active {
+  position: relative;
+}
+.tabs-desktop .tab.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 6px;
+  height: 6px;
+  transform: translateX(-50%) rotate(45deg);
+  background: linear-gradient(135deg, #fffdf6 0%, #e9cd7d 55%, #b88a24 100%);
+  border: 1px solid rgba(255, 245, 215, 0.65);
+  box-shadow: 0 0 0 2px rgba(7, 7, 6, 0.9), 0 0 9px rgba(212, 175, 55, 0.6);
+}
+
+/* ---------- Заголовки ---------- */
+
+.view-head h1 {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 14px;
+  background: linear-gradient(100deg, #fffefb 0%, #fdf9ee 55%, #f1e2bf 82%, #e0bf6c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: -0.01em;
+}
+.view-head h1::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  bottom: 2px;
+  width: 96px;
+  height: 2px;
+  background: linear-gradient(90deg, #d4af37 0 39px, transparent 39px 51px, #d4af37 51px 90px, transparent 90px);
+  opacity: 0.95;
+}
+.view-head h1::before {
+  content: "";
+  position: absolute;
+  left: 50px;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #fffdf6 0%, #f1d98f 48%, #c49a2e 100%);
+  border: 1px solid rgba(255, 242, 205, 0.65);
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.55);
+  z-index: 1;
+}
+.view-sub {
+  color: var(--muted);
+}
+.footer {
+  border-top-color: rgba(212, 175, 55, 0.16);
+  color: #8a8272;
+}
+.footer a {
+  color: #b5ac9b;
+}
+.footer a:hover {
+  color: var(--gold-strong);
+}
+
+/* ---------- Кнопки, уведомления ---------- */
+
+.btn {
+  background: #211c16;
+  border-color: rgba(246, 241, 230, 0.17);
+  color: #fbf6ec;
+}
+.btn:hover:not(:disabled) {
+  background: #2b241b;
+  border-color: rgba(212, 175, 55, 0.55);
+}
+.btn-primary {
+  background: linear-gradient(135deg, #f8e9bb 0%, #d8b24a 48%, #a67c1a 100%);
+  color: #0d0b06;
+  border-color: rgba(255, 236, 180, 0.65);
+  box-shadow: 0 10px 26px rgba(212, 175, 55, 0.2), inset 0 1px 0 rgba(255, 250, 220, 0.5);
+}
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #fff3cf 0%, #e4c05a 48%, #b88a24 100%);
+  color: #0d0b06;
+  border-color: rgba(255, 243, 205, 0.85);
+}
+.btn-ghost {
+  background: transparent;
+}
+.icon-btn:hover {
+  background: rgba(212, 175, 55, 0.11);
+  color: #f8f3e8;
+}
+.load-more-btn {
+  border-color: rgba(212, 175, 55, 0.8);
+  color: #18140c;
+  background: linear-gradient(180deg, #fdf9ef 0%, #eadfc8 100%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), inset 0 1px 0 #fff, 0 0 0 1px rgba(212, 175, 55, 0.22);
+}
+.load-more-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fffdf8 0%, #f4ead4 100%);
+  border-color: #e6cc82;
+  color: #14110b;
+}
+.head-actions .btn-ghost {
+  background: rgba(17, 14, 11, 0.84);
+  border-color: rgba(246, 241, 230, 0.2);
+}
+.notice-muted {
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.08), rgba(246, 241, 230, 0.035));
+  border-color: rgba(212, 175, 55, 0.27);
+  color: #f0e8d8;
+}
+.notice-muted .icon {
+  color: var(--gold);
+}
+.notice-warn {
+  background: rgba(212, 175, 55, 0.07);
+  border-color: rgba(212, 175, 55, 0.26);
+  color: #eddfbf;
+}
+.state-panel {
+  background: rgba(22, 19, 14, 0.86);
+  border-color: rgba(244, 238, 224, 0.16);
+}
+.error-panel {
+  background: rgba(70, 36, 24, 0.22);
+  border-color: rgba(210, 130, 100, 0.32);
+}
+
+/* ---------- Чипы, бейджи, редкость ---------- */
+
+.chip-btn {
+  background: rgba(246, 241, 230, 0.025);
+  border-color: rgba(246, 241, 230, 0.15);
+  color: #d4ccbd;
+}
+.chip-btn:hover {
+  color: #fffdf8;
+  border-color: rgba(246, 241, 230, 0.42);
+  background: rgba(246, 241, 230, 0.07);
+}
+.chip-btn.active {
+  background: linear-gradient(180deg, #fdf9ef 0%, #eadfc8 100%);
+  border-color: rgba(212, 175, 55, 0.9);
+  color: #1a160d;
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 #fff, 0 0 0 1px rgba(212, 175, 55, 0.32);
+}
+.badge {
+  background: rgba(246, 240, 226, 0.08);
+  color: #f5efe2;
+  border-color: rgba(246, 240, 226, 0.22);
+}
+.result-tags .badge:first-child,
+.modal .badge-row .badge:first-child,
+.vault-card .badge-row .badge:first-child {
+  background: linear-gradient(180deg, #fdf9ef 0%, #eae0cb 100%);
+  color: #1a160e;
+  border-color: rgba(212, 175, 55, 0.68);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 #fff;
+}
+.badge-muted {
+  background: rgba(246, 240, 226, 0.035);
+  color: #c9c1b1;
+  border-color: rgba(246, 240, 226, 0.16);
+}
+.badge-gold {
+  background: rgba(212, 175, 55, 0.13);
+  color: #f3d98f;
+  border-color: rgba(212, 175, 55, 0.38);
+}
+.badge-danger {
+  background: rgba(246, 240, 226, 0.06);
+  color: #f5efe2;
+  border-color: rgba(246, 240, 226, 0.3);
+}
+.badge-good {
+  background: linear-gradient(180deg, #fdf9ef 0%, #eae0cb 100%);
+  color: #1a160e;
+  border-color: rgba(212, 175, 55, 0.72);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 #fff;
+}
+.rarity-common {
+  color: #ddd6c6;
+  border-color: rgba(221, 214, 198, 0.22);
+}
+.rarity-uncommon {
+  color: #efe3c4;
+  border-color: rgba(239, 227, 196, 0.26);
+}
+.rarity-rare {
+  color: #f4d88c;
+  border-color: rgba(244, 216, 140, 0.3);
+}
+.rarity-legendary {
+  color: #ffd77a;
+  border-color: rgba(255, 215, 122, 0.36);
+}
+.chip-danger {
+  background: rgba(212, 175, 55, 0.1);
+  color: #f0d797;
+  border-color: rgba(212, 175, 55, 0.28);
+}
+.chip-storm {
+  background: rgba(246, 241, 230, 0.07);
+  color: #f3ede0;
+  border-color: rgba(246, 241, 230, 0.18);
+}
+.chip-cond {
+  background: rgba(212, 175, 55, 0.1);
+  color: #f5dfa2;
+  border-color: rgba(212, 175, 55, 0.26);
+}
+.type-chip {
+  background: rgba(246, 240, 226, 0.035);
+  border-color: rgba(246, 240, 226, 0.085);
+}
+.section-icon {
+  background: linear-gradient(180deg, #fdf9ef 0%, #e9dfc9 100%);
+  border-color: rgba(212, 175, 55, 0.78);
+  color: #18140d;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 #fff, 0 0 0 1px rgba(212, 175, 55, 0.22);
+}
+.section-sub {
+  color: var(--dim);
+}
+.section-head h2 {
+  color: #fdf8ee;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.section-head h2::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #fffdf6 0%, #efd58d 45%, #c49a2e 100%);
+  border: 1px solid rgba(255, 244, 214, 0.55);
+  box-shadow: 0 0 8px rgba(212, 175, 55, 0.45);
+}
+
+/* ---------- Поиск ---------- */
+
+.search-box {
+  background-color: #17140f;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position:
+    left top, left top, right top, right top,
+    left bottom, left bottom, right bottom, right bottom;
+  background-size:
+    18px 1px, 1px 18px, 18px 1px, 1px 18px,
+    18px 1px, 1px 18px, 18px 1px, 1px 18px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 241, 230, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+.search-box:focus-within {
+  border-color: rgba(212, 175, 55, 0.78);
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.12), 0 0 26px rgba(212, 175, 55, 0.1);
+}
+.search-box input::placeholder {
+  color: var(--dim);
+}
+.result-meta {
+  color: var(--dim);
+}
+.result-item {
+  background-color: #1c1914;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position: left top, left top, right bottom, right bottom;
+  background-size: 13px 1px, 1px 13px, 13px 1px, 1px 13px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 241, 230, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.04), inset 2px 0 0 transparent;
+}
+.result-item:hover {
+  border-color: rgba(212, 175, 55, 0.58);
+  background-color: #2a241b;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34), inset 2px 0 0 #d4af37, inset 0 1px 0 rgba(255, 250, 235, 0.07);
+}
+.result-name {
+  color: #fffbf2;
+}
+.result-latin {
+  color: var(--dim);
+}
+.result-item > .icon {
+  color: var(--dim);
+}
+
+/* ---------- Активности ---------- */
+
+.cycle-card {
+  background-color: #211c16;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position:
+    left top, left top, right top, right top,
+    left bottom, left bottom, right bottom, right bottom;
+  background-size:
+    14px 1px, 1px 14px, 14px 1px, 1px 14px,
+    14px 1px, 1px 14px, 14px 1px, 1px 14px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 241, 230, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 215, 0.06);
+}
+.cycle-card::before {
+  background: linear-gradient(180deg, #f2d689, #a97e1e);
+  opacity: 1;
+}
+.cycle-card.tone-cool::before {
+  background: linear-gradient(180deg, #fbf7ee, #a9a191);
+}
+.cycle-card.tone-warm::after {
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.17), transparent 68%);
+}
+.cycle-card.tone-cool::after {
+  background: radial-gradient(circle, rgba(246, 241, 230, 0.085), transparent 68%);
+}
+.cycle-card.is-stale .progress-bar {
+  background: linear-gradient(90deg, #6f6859, #a9a191);
+}
+.cycle-world {
+  color: var(--dim);
+}
+.cycle-title {
+  color: #fffbf2;
+}
+.pill-warm {
+  background: rgba(212, 175, 55, 0.14);
+  color: #f4dfa4;
+  border-color: rgba(212, 175, 55, 0.34);
+}
+.pill-cool {
+  background: rgba(246, 240, 226, 0.07);
+  color: #f3ede0;
+  border-color: rgba(246, 240, 226, 0.2);
+}
+.cycle-time {
+  color: #c2b9a8;
+}
+.tone-cool .progress-bar {
+  background: linear-gradient(90deg, #b7af9e, #f5f0e4);
+}
+.progress {
+  background: rgba(246, 240, 226, 0.08);
+}
+.row-card {
+  background-color: #1c1914;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position: left top, left top, right bottom, right bottom;
+  background-size: 11px 1px, 1px 11px, 11px 1px, 1px 11px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 241, 230, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.035);
+}
+.row-card:hover {
+  background-color: #28221a;
+  border-color: rgba(212, 175, 55, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.055), 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+.panel-card {
+  background-color: #1c1914;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position:
+    left top, left top, right top, right top,
+    left bottom, left bottom, right bottom, right bottom;
+  background-size:
+    16px 1px, 1px 16px, 16px 1px, 1px 16px,
+    16px 1px, 1px 16px, 16px 1px, 1px 16px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 241, 230, 0.14);
+}
+.tier-badge {
+  background: rgba(246, 240, 226, 0.035);
+  border-color: rgba(246, 240, 226, 0.1);
+  color: #b9b1a1;
+}
+.tier-lith {
+  color: #d9c9a8;
+  border-color: rgba(217, 201, 168, 0.28);
+  background: rgba(217, 201, 168, 0.07);
+}
+.tier-meso {
+  color: #e9dfc7;
+  border-color: rgba(233, 223, 199, 0.28);
+  background: rgba(233, 223, 199, 0.06);
+}
+.tier-neo {
+  color: #efd692;
+  border-color: rgba(239, 214, 146, 0.3);
+  background: rgba(239, 214, 146, 0.07);
+}
+.tier-axi {
+  color: #f6e7bd;
+  border-color: rgba(246, 231, 189, 0.32);
+  background: rgba(246, 231, 189, 0.07);
+}
+.tier-requiem {
+  color: #cbbd9d;
+  border-color: rgba(203, 189, 157, 0.28);
+  background: rgba(203, 189, 157, 0.06);
+}
+.tier-omnia {
+  color: #f7e7b0;
+  border-color: rgba(247, 231, 176, 0.34);
+  background: rgba(247, 231, 176, 0.07);
+}
+
+/* ---------- Калькулятор ---------- */
+
+.calc-field {
+  background-color: #1c1914;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position:
+    left top, left top, right top, right top,
+    left bottom, left bottom, right bottom, right bottom;
+  background-size:
+    14px 1px, 1px 14px, 14px 1px, 1px 14px,
+    14px 1px, 1px 14px, 14px 1px, 1px 14px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 241, 230, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.045);
+}
+.calc-field > label {
+  color: var(--dim);
+}
+.select {
+  background: #13110e;
+  border-color: rgba(246, 241, 230, 0.18);
+}
+.select:focus {
+  border-color: rgba(212, 175, 55, 0.62);
+}
+.weapon-combo-input-wrap {
+  background: #13110e;
+  border-color: rgba(246, 241, 230, 0.18);
+}
+.weapon-combo-input-wrap:focus-within {
+  border-color: rgba(212, 175, 55, 0.62);
+}
+.weapon-combo-input::placeholder {
+  color: var(--dim);
+}
+.weapon-combo-list {
+  background-color: #1b1812;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position: left top, left top, right bottom, right bottom;
+  background-size: 15px 1px, 1px 15px, 15px 1px, 1px 15px;
+  background-repeat: no-repeat;
+  border-color: rgba(212, 175, 55, 0.5);
+  box-shadow: 0 26px 54px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 240, 200, 0.09);
+}
+.weapon-combo-group-label {
+  color: var(--dim);
+}
+.weapon-combo-option {
+  color: #e8e1d2;
+}
+.weapon-combo-option:hover,
+.weapon-combo-option.active {
+  background: linear-gradient(90deg, rgba(246, 241, 230, 0.16), rgba(212, 175, 55, 0.12));
+  color: #fffdf7;
+}
+.weapon-combo-option.selected {
+  color: #f3db9b;
+}
+.weapon-combo-empty {
+  color: #c9c1b1;
+}
+.weapon-combo-input-wrap > .icon {
+  color: var(--dim);
+}
+.build-card {
+  background-color: #1c1914;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position:
+    left top, left top, right top, right top,
+    left bottom, left bottom, right bottom, right bottom;
+  background-size:
+    14px 1px, 1px 14px, 14px 1px, 1px 14px,
+    14px 1px, 1px 14px, 14px 1px, 1px 14px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 241, 230, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.045);
+}
+.build-card::before {
+  background: linear-gradient(180deg, #f2d689, #a97e1e);
+}
+.build-card.build-b::before {
+  background: linear-gradient(180deg, #fbf7ee, #a9a191);
+}
+.letter-a {
+  background: rgba(212, 175, 55, 0.13);
+  color: #f3db9b;
+  border-color: rgba(212, 175, 55, 0.42);
+}
+.letter-b {
+  background: rgba(246, 240, 226, 0.07);
+  color: #f6f1e7;
+  border-color: rgba(246, 240, 226, 0.22);
+}
+.dps-headline {
+  background: rgba(246, 240, 226, 0.045);
+  border-color: rgba(246, 240, 226, 0.12);
+}
+.dps-label {
+  color: var(--dim);
+}
+.dps-value {
+  color: #f3d98f;
+  text-shadow: 0 0 28px rgba(212, 175, 55, 0.28);
+}
+.build-b .dps-value {
+  color: #f8f3e9;
+  text-shadow: 0 0 28px rgba(246, 241, 230, 0.18);
+}
+.dps-secondary span {
+  color: var(--dim);
+}
+.selected-mod {
+  background: rgba(246, 240, 226, 0.04);
+  border-color: rgba(246, 240, 226, 0.1);
+}
+.selected-mod:hover {
+  border-color: rgba(212, 175, 55, 0.42);
+}
+.build-section-head h3 {
+  color: #dcd4c5;
+}
+.assumptions,
+.compare-wrap {
+  background: rgba(22, 19, 14, 0.86);
+}
+.assumptions {
+  border-color: rgba(246, 240, 226, 0.085);
+}
+.compare-table th {
+  color: #8a8272;
+}
+
+/* ---------- Хранилище ---------- */
+
+.vault-rotation {
+  background-color: #241f17;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    radial-gradient(720px 260px at 0% 0%, rgba(212, 175, 55, 0.17), transparent 70%);
+  background-position:
+    left top, left top, right top, right top,
+    left bottom, left bottom, right bottom, right bottom,
+    0 0;
+  background-size:
+    22px 1px, 1px 22px, 22px 1px, 1px 22px,
+    22px 1px, 1px 22px, 22px 1px, 1px 22px,
+    100% 100%;
+  background-repeat: no-repeat;
+  border-color: rgba(212, 175, 55, 0.48);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 246, 224, 0.08);
+}
+.vault-rotation-head h2,
+.vault-group-head h2 {
+  color: #fdf8ee;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.vault-rotation-head h2::before,
+.vault-group-head h2::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #fffdf6 0%, #efd58d 45%, #c49a2e 100%);
+  border: 1px solid rgba(255, 244, 214, 0.55);
+  box-shadow: 0 0 8px rgba(212, 175, 55, 0.45);
+}
+.vault-rotation-item {
+  background-color: #1c1914;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position: left top, left top, right bottom, right bottom;
+  background-size: 10px 1px, 1px 10px, 10px 1px, 1px 10px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 241, 230, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.04);
+}
+.vault-rotation-item:hover {
+  border-color: rgba(212, 175, 55, 0.62);
+  background-color: #2a241b;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.07), 0 8px 20px rgba(0, 0, 0, 0.32);
+}
+.vault-rotation-thumb {
+  background: radial-gradient(circle at 30% 20%, rgba(212, 175, 55, 0.2), rgba(246, 241, 230, 0.025));
+  border-color: rgba(212, 175, 55, 0.36);
+}
+.vault-card {
+  background-color: #1c1914;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position: left top, left top, right bottom, right bottom;
+  background-size: 14px 1px, 1px 14px, 14px 1px, 1px 14px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 241, 230, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.04);
+}
+.vault-card:hover {
+  border-color: rgba(212, 175, 55, 0.62);
+  background-color: #2a241b;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 250, 235, 0.07);
+}
+.vault-card-thumb {
+  background: radial-gradient(circle at 30% 20%, rgba(212, 175, 55, 0.2), rgba(246, 241, 230, 0.025));
+  border-color: rgba(212, 175, 55, 0.36);
+}
+.vault-card-letter {
+  color: var(--gold);
+}
+.vault-card-name {
+  color: #fffbf2;
+}
+.vault-former-item {
+  background: rgba(28, 24, 18, 0.9);
+  border-color: rgba(246, 240, 226, 0.17);
+}
+.vault-former-item:hover {
+  border-color: rgba(212, 175, 55, 0.4);
+}
+.vault-former-item.is-legend {
+  background: rgba(212, 175, 55, 0.06);
+  border-color: rgba(212, 175, 55, 0.26);
+}
+
+/* ---------- Карточка предмета ---------- */
+
+.modal {
+  background-color: #221d16;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(170deg, rgba(255, 246, 224, 0.055), transparent 52%);
+  background-position:
+    left top, left top, right top, right top,
+    left bottom, left bottom, right bottom, right bottom,
+    0 0;
+  background-size:
+    24px 1px, 1px 24px, 24px 1px, 1px 24px,
+    24px 1px, 1px 24px, 24px 1px, 1px 24px,
+    100% 100%;
+  background-repeat: no-repeat;
+  border-color: rgba(212, 175, 55, 0.52);
+  box-shadow: 0 32px 84px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(212, 175, 55, 0.08), inset 0 1px 0 rgba(255, 240, 200, 0.1);
+}
+.modal-head {
+  position: relative;
+  border-bottom-color: rgba(212, 175, 55, 0.28);
+}
+.modal-head::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  transform: translateX(-50%) rotate(45deg);
+  background: linear-gradient(135deg, #fffdf6 0%, #efd58d 45%, #c49a2e 100%);
+  border: 1px solid rgba(255, 244, 214, 0.6);
+  box-shadow: 0 0 0 2px #1e1a14, 0 0 10px rgba(212, 175, 55, 0.5);
+  z-index: 1;
+}
+.modal-foot {
+  background: rgba(14, 12, 9, 0.82);
+  border-top-color: rgba(246, 240, 226, 0.12);
+}
+.modal-icon {
+  background: radial-gradient(circle at 30% 20%, rgba(212, 175, 55, 0.22), rgba(246, 241, 230, 0.025));
+  border-color: rgba(212, 175, 55, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 246, 224, 0.08), 0 0 0 3px rgba(212, 175, 55, 0.07);
+}
+.modal-heading h2 {
+  color: #fffcf4;
+}
+.latin-name {
+  color: var(--dim);
+}
+.item-desc {
+  color: #efe8d9;
+}
+.en-desc summary {
+  color: var(--dim);
+}
+.detail-section {
+  border-top-color: rgba(246, 240, 226, 0.13);
+}
+.detail-section h3 {
+  color: #fdf8ee;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.detail-section h3::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #fffdf6 0%, #efd58d 45%, #c49a2e 100%);
+  border: 1px solid rgba(255, 244, 214, 0.55);
+  box-shadow: 0 0 8px rgba(212, 175, 55, 0.45);
+}
+.detail-section h4 {
+  color: #c4bcac;
+}
+.stat-grid > div {
+  background: rgba(246, 240, 226, 0.045);
+  border-color: rgba(246, 240, 226, 0.12);
+}
+.stat-grid span {
+  color: var(--dim);
+}
+.mod-stats {
+  background: rgba(246, 240, 226, 0.04);
+  border-color: rgba(246, 240, 226, 0.12);
+  color: #efe8d9;
+}
+.recipe-list li,
+.drop-list li {
+  background: rgba(246, 240, 226, 0.04);
+}
+.recipe-list b {
+  color: #f6e2a8;
+}
+.drop-place {
+  color: #f1eadc;
+}
+.acquisition-list li {
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.09), rgba(246, 241, 230, 0.035));
+  border-color: rgba(212, 175, 55, 0.26);
+  color: #f2ebdc;
+}
+.acquisition-list li::before {
+  content: "◆";
+  color: #e9cd7d;
+  font-size: 0.5rem;
+  top: 11px;
+}
+.acquisition-source a {
+  color: var(--gold-strong);
+}
+.modal-backdrop {
+  background: rgba(0, 0, 0, 0.78);
+}
+
+/* ---------- Прочее ---------- */
+
+.info-card,
+.order-col,
+.market-stat {
+  background-color: #1c1914;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position: left top, left top, right bottom, right bottom;
+  background-size: 16px 1px, 1px 16px, 16px 1px, 1px 16px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 240, 226, 0.14);
+}
+.market-stat b {
+  color: var(--gold-strong);
+}
+.patch-card {
+  background-color: #1c1914;
+  background-image:
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn)),
+    linear-gradient(var(--orn), var(--orn)), linear-gradient(var(--orn), var(--orn));
+  background-position: left top, left top, right bottom, right bottom;
+  background-size: 16px 1px, 1px 16px, 16px 1px, 1px 16px;
+  background-repeat: no-repeat;
+  border-color: rgba(246, 240, 226, 0.14);
+}
+.patch-card.open {
+  background-color: #29231a;
+  border-color: rgba(212, 175, 55, 0.48);
+}
+.patch-head:hover {
+  background: rgba(246, 241, 230, 0.045);
+}
+.offline-banner {
+  background: rgba(212, 175, 55, 0.12);
+  border-bottom-color: rgba(212, 175, 55, 0.28);
+  color: #f1dfb2;
+}
+
+/* Меньше мелких орнаментов: уголки остаются у крупных блоков и в карточке предмета,
+   а у повторяющихся строк и плиток Хранилища/патчей их нет. */
+.result-item,
+.row-card,
+.vault-card,
+.vault-rotation-item,
+.patch-card {
+  background-image: none;
+  background-position: 0 0;
+  background-size: auto;
+  background-repeat: repeat;
+}
+
+/* Полнота темы на остальных экранах и мобильной навигации. */
+.tabs-mobile {
+  background: rgba(9, 8, 6, 0.97);
+  border-top-color: rgba(239, 197, 92, 0.3);
+  box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 240, 200, 0.05);
+}
+
+.proxy-form input {
+  background: #13110e;
+  border-color: rgba(246, 241, 230, 0.2);
+}
+
+.patch-text {
+  color: #efe8d9;
+}
+
+/* На узких экранах оставляем только разреженный узор: крупная мандала
+   в тесном мобильном экране превращается в слишком плотное пятно. */
+@media (max-width: 720px) {
+  body {
+    background-image:
+      url("./assets/orokin/tile.svg"),
+      radial-gradient(900px 500px at 85% -12%, rgba(232, 190, 100, 0.16), transparent 62%),
+      radial-gradient(760px 500px at -8% 0%, rgba(250, 245, 234, 0.055), transparent 55%),
+      linear-gradient(180deg, #0b0a07 0%, #060504 55%, #040403 100%);
+    background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+    background-position: center top, center, center, center;
+    background-size: 300px auto, cover, cover, cover;
+  }
+}
