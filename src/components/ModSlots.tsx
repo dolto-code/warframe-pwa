@@ -242,12 +242,47 @@ function ModArtwork({
   );
 }
 
+type ModFilter = 'all' | 'dps' | 'status' | 'conditional';
+
+/** Строки неучтённых эффектов, которые реально могут влиять на урон/статус. */
+function combatUnmodeled(mod: CalcMod): string[] {
+  if (!mod.modeled || !mod.unmodeled?.length) return [];
+  return mod.unmodeled.filter((line) =>
+    /(damage|critical|status|weak point|headshot|convert|explode|explosion|on kill|on hit|on reload|when aiming|chance to|per stack|combo|heavy attack|finisher|slam|tennokai|multishot|fire rate)/i.test(
+      line,
+    ),
+  );
+}
+
+/** Влияет ли мод на статус/DoT или на пул типов статуса (стихии/IPS). */
+function statusRelevant(mod: CalcMod): boolean {
+  const e = mod.effects;
+  return Boolean(
+    e.statusChance ||
+      e.statusDuration ||
+      e.statusDamage ||
+      e.forcedSlashOnCrit ||
+      e.forcedSlashFromImpact ||
+      (e.statusStacks && Object.keys(e.statusStacks).length > 0) ||
+      mod.conditional?.kind === 'statusChancePerStack' ||
+      (e.element && Object.keys(e.element).length > 0) ||
+      (e.physical && Object.keys(e.physical).length > 0),
+  );
+}
+
 function EffectChips({ mod, isMelee }: { mod: CalcMod; isMelee: boolean }) {
   const summary = summarizeEffects(mod.effects, isMelee);
+  const partial = combatUnmodeled(mod);
   return (
     <span class="mod-effect-summary">
-      {summary || '—'}
+      {summary ? <span>{summary}</span> : !mod.modeled ? <span>эффект не учитывается</span> : null}
       {mod.conditional ? <span class="chip chip-cond">условный</span> : null}
+      {!mod.modeled ? <span class="chip chip-storm">только вместимость</span> : null}
+      {mod.modeled && partial.length > 0 ? (
+        <span class="chip chip-danger" title={`Не учтено в расчёте: ${partial.join('; ')}`}>
+          часть эффектов не учтена
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -613,6 +648,7 @@ export function ModPicker({
   onClose,
 }: ModPickerProps) {
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<ModFilter>('all');
   const currentId = slots[slotIndex] ?? null;
   const currentMod = currentId ? modsById.get(currentId) ?? null : null;
 
@@ -637,17 +673,30 @@ export function ModPicker({
     };
   }, [onClose]);
 
+  const filterCounts = useMemo(
+    () => ({
+      all: mods.length,
+      dps: mods.filter((m) => m.modeled).length,
+      status: mods.filter(statusRelevant).length,
+      conditional: mods.filter((m) => m.conditional).length,
+    }),
+    [mods],
+  );
+
   const list = useMemo(() => {
     const q = normalizeText(query);
     return mods
       .filter((m) => {
+        if (filter === 'dps' && !m.modeled) return false;
+        if (filter === 'status' && !statusRelevant(m)) return false;
+        if (filter === 'conditional' && !m.conditional) return false;
         if (!q) return true;
         const hay = normalizeText(`${m.nameRu} ${m.name}`);
         return q.split(' ').filter(Boolean).every((token) => hay.includes(token));
       })
       .slice()
       .sort((a, b) => a.nameRu.localeCompare(b.nameRu, 'ru') || a.name.localeCompare(b.name, 'en'));
-  }, [mods, query]);
+  }, [mods, query, filter]);
 
   const filled = filledSlotCount(slots);
 
@@ -666,7 +715,7 @@ export function ModPicker({
             <div class="muted small">
               Полярность слота: <b>{polarityName(slotPolarity)}</b>.{' '}
               {currentMod ? `Сейчас стоит ${currentMod.nameRu}.` : 'Слот пуст.'} Показаны совместимые с «{weaponName}» моды
-              максимального ранга.
+              максимального ранга. Моды без влияния на DPS помечены и учитываются во вместимости и Forma.
             </div>
           </div>
           <button class="icon-btn" type="button" onClick={onClose} aria-label="Закрыть выбор мода">
@@ -685,6 +734,28 @@ export function ModPicker({
               autoComplete="off"
               spellcheck={false}
             />
+          </div>
+          <div class="filter-chips mod-picker-filters" role="tablist" aria-label="Фильтр модов">
+            {(
+              [
+                { key: 'all', label: 'Все', count: filterCounts.all },
+                { key: 'dps', label: 'Влияют на DPS', count: filterCounts.dps },
+                { key: 'status', label: 'Статус', count: filterCounts.status },
+                { key: 'conditional', label: 'Условные', count: filterCounts.conditional },
+              ] as { key: ModFilter; label: string; count: number }[]
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                role="tab"
+                aria-selected={filter === opt.key}
+                class={`chip-btn mod-picker-filter ${filter === opt.key ? 'active' : ''}`}
+                onClick={() => setFilter(opt.key)}
+              >
+                {opt.label}
+                <span class="mod-picker-filter-count">{opt.count}</span>
+              </button>
+            ))}
           </div>
           <div class="mod-picker-tools">
             <span class="muted small">

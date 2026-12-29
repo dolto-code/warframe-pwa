@@ -8,3 +8,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Время сборки, подставляется Vite (см. define в vite.config.ts). */
+declare const __BUILD_ID__: string;

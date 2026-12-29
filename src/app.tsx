@@ -21,6 +21,13 @@ const TABS: { id: TabId; label: string; short?: string; icon: string }[] = [
 
 const LAST_TAB_KEY = 'wf:lastTab';
 
+function formatBuildTime(): string {
+  if (typeof __BUILD_ID__ === 'undefined') return '';
+  const date = new Date(__BUILD_ID__);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 function tabFromHash(): TabId | null {
   const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
   return TABS.some((t) => t.id === raw) ? (raw as TabId) : null;
@@ -199,6 +206,10 @@ export function App() {
               <a href="https://github.com/WFCD/warframe-items" target="_blank" rel="noopener noreferrer">данные: WFCD</a>
               <span class="muted">·</span>
               <a href="https://api.warframestat.us/" target="_blank" rel="noopener noreferrer">активности: warframestat.us</a>
+              <span class="muted">·</span>
+              <span class="footer-build" title="Время сборки загруженной версии. Если на сайте уже есть более новая, страница обновится сама.">
+                сборка {formatBuildTime()}
+              </span>
             </span>
           </div>
         </footer>

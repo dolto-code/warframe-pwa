@@ -21,13 +21,13 @@ import { fmtInt, fmtNum, fmtPercent } from '../lib/format';
 import { elementLabel, typeLabel } from '../lib/labels';
 import { imageFallbackUrl } from '../lib/images';
 import { normalizeText } from '../lib/search';
-import type { BuildState, CalcArcane, CalcMod, CalcWeapon, CalculatorData, TargetState } from '../lib/types';
+import type { BuildState, CalcArcane, CalcMod, CalcWeapon, CalculatorData, StatusResult, TargetState } from '../lib/types';
 import { Icon } from './Icon';
 import { CapacityPanel, FormaIcon, ModPicker, ModSlotGrid, PolarityIcon } from './ModSlots';
 
 const SAMPLE_WEAPON = 'Braton Prime';
 const SAMPLE_MODS = ['Serration', 'Split Chamber', 'Point Strike', 'Vital Sense', 'Infected Clip', 'Cryo Rounds'];
-const VIEW_SUB = 'Основное и вторичное оружие, ближний бой: прямой урон, криты, стихии, броня и фракции';
+const VIEW_SUB = 'Основное и вторичное оружие, ближний бой: прямой урон, криты, стихии, статус и DoT, броня и фракции';
 const MODS_HINT =
   'Нажмите на слот, чтобы выбрать или заменить мод. Моды можно перетаскивать между слотами; на телефоне занятый мод перемещается через список слота.';
 
@@ -148,6 +148,77 @@ function WeaponBackdrop({ weapon }: { weapon: CalcWeapon }) {
   );
 }
 
+/** Статус, DoT и эффекты статуса в устойчивом бою по одной цели. */
+function StatusPanel({ status }: { status: StatusResult }) {
+  const types = status.types.filter((entry) => entry.procsPerShot > 1e-9);
+  return (
+    <div class="build-section build-status">
+      <div class="build-section-head">
+        <h3>Статус и эффекты</h3>
+        <span class="muted small">устойчивый бой · 1 цель</span>
+      </div>
+      <div class="status-chips">
+        <span class="status-chip" title={status.tauStacks > 0.0001 ? `Без Tau-уязвимости: ${fmtPercent(status.baseChancePerHit * 100, 1)}` : undefined}>
+          Шанс статуса <b>{fmtPercent(status.chancePerHit * 100, 1)}</b>
+        </span>
+        <span class="status-chip">
+          Проков/выстрел <b>{fmtNum(status.procsPerShot, 2)}</b>
+        </span>
+        <span class="status-chip">
+          Проков/с <b>{fmtNum(status.procsPerSecond, 2)}</b>
+        </span>
+        <span class="status-chip">
+          DoT <b>{dps(status.dotDps)}/с</b>
+        </span>
+        {status.armorStrip > 0.0001 ? (
+          <span class="status-chip">
+            Броня <b>−{fmtPercent(status.armorStrip * 100, 0)}</b>
+          </span>
+        ) : null}
+        {status.viralMultiplier > 1.0001 ? (
+          <span class="status-chip">
+            Viral <b>×{fmtNum(status.viralMultiplier, 2)}</b>
+          </span>
+        ) : null}
+        {status.tauStacks > 0.0001 ? (
+          <span class="status-chip">
+            Tau <b>+{fmtPercent((status.statusVulnerability - 1) * 100, 0)}</b>
+          </span>
+        ) : null}
+        {status.coldStacks > 0.0001 || status.punctureStacks > 0.0001 ? (
+          <span class="status-chip" title="Крит с учётом Puncture и Cold">
+            Крит <b>{fmtPercent(status.critChance * 100, 1)} × {fmtNum(status.critMult, 2)}</b>
+          </span>
+        ) : null}
+      </div>
+      {types.length > 0 ? (
+        <ul class="status-list">
+          {types.map((entry) => (
+            <li key={entry.type} class={`status-row${entry.dotDps > 0 ? ' has-dot' : ''}`}>
+              <div class="status-row-head">
+                <span class="status-row-name">
+                  {entry.label} <small>{elementLabel(entry.type)}</small>
+                </span>
+                <span class="status-row-procs">
+                  {fmtNum(entry.procsPerSecond, 2)} прок./с
+                  {entry.activeStacks > 0.0001 ? ` · ${fmtNum(entry.activeStacks, 2)} стак.` : ''}
+                </span>
+              </div>
+              <div class="status-row-effect">{entry.effect}</div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="muted small status-empty">Статусы не накладываются: шанс статуса 0 или у оружия нет подходящих типов урона.</p>
+      )}
+      <p class="status-note muted small">
+        Оценка в устойчивом бою: стаки дробные, для дробовиков шанс статуса — на паллету. DoT и эффекты входят в «Устойчивый DPS»;
+        подробности — в «Допущениях» ниже.
+      </p>
+    </div>
+  );
+}
+
 interface BuildCardProps {
   label: 'A' | 'B';
   build: BuildState;
@@ -192,7 +263,6 @@ function BuildCard({
   const isMelee = weapon.slot === 'melee';
   const speedLabel = isMelee ? 'Скорость атаки' : 'Скорострельность';
   const hitLabel = isMelee ? 'удар' : 'выстрел';
-  const hitLabelCap = isMelee ? 'Удар' : 'Выстрел';
 
   const setCond = (modId: string, stacks: number) => {
     onChange({ ...build, condStacks: { ...build.condStacks, [modId]: stacks } });
@@ -228,13 +298,18 @@ function BuildCard({
       {result ? (
         <div class="dps-headline">
           <div class="dps-main">
-            <span class="dps-label">Устойчивый DPS</span>
-            <span class="dps-value">{dps(result.sustainedDps)}</span>
+            <span class="dps-label">
+              Устойчивый DPS <span class="dps-label-sub">с учётом статуса</span>
+            </span>
+            <span class="dps-value">{dps(result.status.totalSustainedDps)}</span>
           </div>
           <div class="dps-secondary">
-            <div><span>Залп</span><b>{dps(result.burstDps)}</b></div>
-            <div><span>{hitLabelCap}</span><b>{dps(result.avgShot)}</b></div>
-            <div><span>Крит</span><b>{fmtPercent(result.critChance * 100, 1)} × {fmtNum(result.critMult, 2)}</b></div>
+            <div title="Прямой устойчивый урон после дебаффов статуса, без DoT"><span>Прямой</span><b>{dps(result.status.directSustainedDps)}</b></div>
+            <div><span>Залп</span><b>{dps(result.status.totalBurstDps)}</b></div>
+            <div><span>DoT</span><b>{dps(result.status.dotDps)} /с</b></div>
+            <div><span>Статус</span><b>{fmtPercent(result.status.chancePerHit * 100, 1)}</b></div>
+            <div><span>Проков/выстрел</span><b>{fmtNum(result.status.procsPerShot, 2)}</b></div>
+            <div><span>Крит</span><b>{fmtPercent(result.status.critChance * 100, 1)} × {fmtNum(result.status.critMult, 2)}</b></div>
             {isMelee ? null : <div><span>Мультишот</span><b>{fmtNum(result.multishot, 2)}</b></div>}
           </div>
         </div>
@@ -378,19 +453,32 @@ function BuildCard({
         )}
       </div>
 
+      {result ? <StatusPanel status={result.status} /> : null}
+
       {result ? (
         <details class="build-breakdown">
-          <summary>Разбивка по типам урона и защите</summary>
+          <summary>Разбивка: прямой урон, статус и защита</summary>
           <div class="breakdown-grid">
             <div class="breakdown-stats">
               <div><span>Бонус урона от модов/арканов</span><b>{fmtPercent(result.damageBonus * 100, 1)}</b></div>
               <div><span>{speedLabel}</span><b>{fmtNum(result.fireRate, 2)} /с</b></div>
-              <div><span>Средний крит-множитель</span><b>×{fmtNum(result.critAvgMult, 3)}</b></div>
-              <div><span>Снижение урона бронёй</span><b>{fmtPercent(result.armorDr * 100, 1)}</b></div>
+              <div><span>Крит (прямой)</span><b>{fmtPercent(result.critChance * 100, 1)} × {fmtNum(result.critMult, 2)} · ×{fmtNum(result.critAvgMult, 3)}</b></div>
+              <div><span>Крит с учётом статуса</span><b>{fmtPercent(result.status.critChance * 100, 1)} × {fmtNum(result.status.critMult, 2)} · ×{fmtNum(result.status.critAvgMult, 3)}</b></div>
+              <div><span>Снижение урона бронёй (без статусов)</span><b>{fmtPercent(result.armorDr * 100, 1)}</b></div>
+              <div><span>Броня после статусов</span><b>{fmtInt(result.status.effectiveArmor)} · DR {fmtPercent(result.status.armorDr * 100, 1)}</b></div>
               <div><span>Бонус по фракции</span><b>{fmtPercent(result.factionBonus * 100, 1)}</b></div>
-              <div><span>До защиты (средний {hitLabel})</span><b>{fmtNum(result.rawAvgShot, 1)}</b></div>
-              <div><span>Цель</span><b>{FACTIONS.find((f) => f.id === target.faction)?.label || target.faction} · броня {fmtInt(target.armor)}</b></div>
+              <div><span>Без статуса (прямой)</span><b>{dps(result.sustainedDps)}</b></div>
+              <div><span>Прямой с дебаффами статуса</span><b>{dps(result.status.directSustainedDps)}</b></div>
+              <div><span>DPS с учётом статуса</span><b>{dps(result.status.totalSustainedDps)}</b></div>
+              <div><span>DoT в секунду</span><b>{dps(result.status.dotDps)}</b></div>
+              <div><span>Viral / снижение брони</span><b>×{fmtNum(result.status.viralMultiplier, 2)} / −{fmtPercent(result.status.armorStrip * 100, 1)}</b></div>
+              <div><span>До защиты (прямой средний {hitLabel})</span><b>{fmtNum(result.rawAvgShot, 1)}</b></div>
+              <div><span>Цель</span><b>{FACTIONS.find((f) => f.id === target.faction)?.label || target.faction} · броня {fmtInt(target.armor)} → {fmtInt(result.status.effectiveArmor)}</b></div>
             </div>
+            <p class="muted small breakdown-note">
+              Таблица ниже — прямой урон по типам до эффектов статуса. DoT, Viral, снижение брони и бонусы Puncture/Cold входят в
+              «DPS с учётом статуса» и показаны в блоке «Статус и эффекты».
+            </p>
             <table class="breakdown-table">
               <thead>
                 <tr><th>Тип</th><th>За {hitLabel}</th><th>Множ. фракции</th><th>С защитой</th></tr>
@@ -443,12 +531,18 @@ function CompareTable({
   const capLabel = (cap: CapacityResult) =>
     `${fmtNum(cap.finalTotal, 0)} / ${fmtNum(cap.capacity, 0)}${cap.fits ? '' : ' ⚠'}`;
   const rows: CompareRow[] = [
-    { label: 'Устойчивый DPS', valueA: dps(a.sustainedDps), valueB: dps(b.sustainedDps), rawA: a.sustainedDps, rawB: b.sustainedDps },
-    { label: isMelee ? 'Мгновенный DPS' : 'Залповый DPS', valueA: dps(a.burstDps), valueB: dps(b.burstDps), rawA: a.burstDps, rawB: b.burstDps },
-    { label: `Средний урон за ${hitLabel}`, valueA: fmtNum(a.avgShot, 1), valueB: fmtNum(b.avgShot, 1), rawA: a.avgShot, rawB: b.avgShot },
+    { label: 'DPS с учётом статуса', valueA: dps(a.status.totalSustainedDps), valueB: dps(b.status.totalSustainedDps), rawA: a.status.totalSustainedDps, rawB: b.status.totalSustainedDps },
+    { label: 'Прямой с дебаффами статуса', valueA: dps(a.status.directSustainedDps), valueB: dps(b.status.directSustainedDps), rawA: a.status.directSustainedDps, rawB: b.status.directSustainedDps },
+    { label: 'DoT в секунду', valueA: dps(a.status.dotDps), valueB: dps(b.status.dotDps), rawA: a.status.dotDps, rawB: b.status.dotDps },
+    { label: 'Без статуса (прямой)', valueA: dps(a.sustainedDps), valueB: dps(b.sustainedDps), rawA: a.sustainedDps, rawB: b.sustainedDps },
+    { label: isMelee ? 'Мгновенный DPS без статуса' : 'Залповый DPS без статуса', valueA: dps(a.burstDps), valueB: dps(b.burstDps), rawA: a.burstDps, rawB: b.burstDps },
+    { label: 'Шанс статуса (на попадание)', valueA: fmtPercent(a.status.chancePerHit * 100, 1), valueB: fmtPercent(b.status.chancePerHit * 100, 1), rawA: a.status.chancePerHit, rawB: b.status.chancePerHit },
+    { label: 'Проков за выстрел', valueA: fmtNum(a.status.procsPerShot, 2), valueB: fmtNum(b.status.procsPerShot, 2), rawA: a.status.procsPerShot, rawB: b.status.procsPerShot },
+    { label: `Прямой урон за ${hitLabel}`, valueA: fmtNum(a.avgShot, 1), valueB: fmtNum(b.avgShot, 1), rawA: a.avgShot, rawB: b.avgShot },
     { label: `Урон за ${hitLabel} до защиты`, valueA: fmtNum(a.rawAvgShot, 1), valueB: fmtNum(b.rawAvgShot, 1), rawA: a.rawAvgShot, rawB: b.rawAvgShot },
-    { label: 'Шанс крита', valueA: fmtPercent(a.critChance * 100, 1), valueB: fmtPercent(b.critChance * 100, 1), rawA: a.critChance, rawB: b.critChance },
-    { label: 'Множитель крита', valueA: `×${fmtNum(a.critMult, 2)}`, valueB: `×${fmtNum(b.critMult, 2)}`, rawA: a.critMult, rawB: b.critMult },
+    { label: 'Шанс крита (прямой)', valueA: fmtPercent(a.critChance * 100, 1), valueB: fmtPercent(b.critChance * 100, 1), rawA: a.critChance, rawB: b.critChance },
+    { label: 'Множитель крита (прямой)', valueA: `×${fmtNum(a.critMult, 2)}`, valueB: `×${fmtNum(b.critMult, 2)}`, rawA: a.critMult, rawB: b.critMult },
+    { label: 'Крит с учётом статуса', valueA: `${fmtPercent(a.status.critChance * 100, 1)} × ${fmtNum(a.status.critMult, 2)}`, valueB: `${fmtPercent(b.status.critChance * 100, 1)} × ${fmtNum(b.status.critMult, 2)}`, rawA: a.status.critAvgMult, rawB: b.status.critAvgMult },
     ...(isMelee ? [] : [{ label: 'Мультишот', valueA: fmtNum(a.multishot, 2), valueB: fmtNum(b.multishot, 2), rawA: a.multishot, rawB: b.multishot }]),
     { label: isMelee ? 'Скорость атаки' : 'Скорострельность', valueA: `${fmtNum(a.fireRate, 2)} /с`, valueB: `${fmtNum(b.fireRate, 2)} /с`, rawA: a.fireRate, rawB: b.fireRate },
     { label: 'Бонус урона (моды/арканы)', valueA: fmtPercent(a.damageBonus * 100, 1), valueB: fmtPercent(b.damageBonus * 100, 1), rawA: a.damageBonus, rawB: b.damageBonus },
@@ -862,7 +956,6 @@ export function CalculatorView() {
   }
 
   const armorDr = enemyDamageReduction(armor);
-  const unsupported = calc.unsupportedConditionalMods || [];
   const isMelee = weapon?.slot === 'melee';
   const pickerState = picker && builds ? { key: picker.key, slot: picker.slot, slots: buildSlots(builds[picker.key]) } : null;
   const pickerPolarity = pickerState && weapon ? weapon.polarities?.[pickerState.slot] ?? null : null;
@@ -873,8 +966,8 @@ export function CalculatorView() {
         <div>
           <h1>Калькулятор урона</h1>
           <p class="view-sub">
-            v1: основное оружие (винтовки, дробовики, луки, снайперские винтовки, ракетницы), вторичное оружие и ближний бой.
-            Арчвинг и оружие стражей не включены. Сравни два билда на одном оружии и одной цели.
+            Основное оружие (винтовки, дробовики, луки, снайперские винтовки, ракетницы), вторичное и ближний бой: прямой урон, криты,
+            стихии, статус, DoT и эффекты статуса. Арчвинг и оружие стражей не включены. Сравни два билда на одном оружии и одной цели.
           </p>
         </div>
       </div>
@@ -882,9 +975,9 @@ export function CalculatorView() {
       <div class="notice notice-muted">
         <Icon name="tip" size={16} />
         <span>
-          Это <b>упрощённая модель</b> для сравнения билдов, а не симуляция боя: не учитываются статусы и DoT, способности, ривены,
-          инкарнон-формы, Alt-fire/AoE, хедшоты, разброс, смена магазина/перезарядки модами и арканы ближнего боя. Для ближнего боя
-          мультишот равен 1, а перезарядка не учитывается. Числа — оценка; подробные допущения — внизу страницы.
+          <b>Упрощённая модель</b> для сравнения билдов: считается прямой урон, криты, стихии, статус, DoT и основные эффекты статуса
+          (Viral, Corrosive, Heat, Cold, Puncture, Tau) в устойчивом бою по одной цели. Не учитываются способности, ривены,
+          инкарнон-формы, Alt-fire/AoE, хедшоты, щиты/Overguard и арканы ближнего боя. Числа — оценка; подробные допущения — внизу страницы.
         </span>
       </div>
 
@@ -952,7 +1045,9 @@ export function CalculatorView() {
                 </button>
               ))}
             </div>
-            <p class="muted small">DR = 90% × √(броня / 2700). Щиты, Overguard и снижение брони в v1 не учитываются.</p>
+            <p class="muted small">
+              DR = 90% × √(броня / 2700). Щиты и Overguard не учитываются; снижение брони статусами Corrosive и Heat учитывается в расчёте с учётом статуса.
+            </p>
           </div>
         </div>
       </div>
@@ -1023,15 +1118,16 @@ export function CalculatorView() {
           <div class="section-head"><div class="section-title-wrap"><div><h2>Сравнение</h2><p class="section-sub">B относительно A · {FACTIONS.find((f) => f.id === faction)?.label} · броня {fmtInt(armor)} (DR {fmtPercent(armorDr * 100, 1)})</p></div></div></div>
           <CompareTable a={resultA} b={resultB} isMelee={isMelee} capacityA={capacityA} capacityB={capacityB} />
           <p class="muted small">
-            «Устойчивый DPS» учитывает перезарядку: залповый DPS × время стрельбы / (время стрельбы + перезарядка).
-            Для ближнего боя перезарядки нет — устойчивый DPS совпадает с залповым. Крит — средний ожидаемый множитель 1 + шанс × (множитель − 1).
+            «DPS с учётом статуса» = прямой устойчивый DPS после дебаффов (броня, Puncture/Cold, Viral) + DoT в секунду; строка «Без статуса» — исходный прямой DPS до эффектов статуса.
+            Устойчивый DPS учитывает перезарядку: залповый DPS × время стрельбы / (время стрельбы + перезарядка); для ближнего боя перезарядки нет.
+            Крит — средний ожидаемый множитель 1 + шанс × (множитель − 1), с учётом Puncture и Cold в строке «с учётом статуса».
             «Forma (минимум)» — минимальное число поляризаций, чтобы раскладка поместилась в вместимость; «Дренаж / вместимость» — суммарный дренаж после этих Forma.
           </p>
         </section>
       ) : null}
 
       <details class="assumptions">
-        <summary><Icon name="warning" size={16} /> Допущения и ограничения v1</summary>
+        <summary><Icon name="warning" size={16} /> Допущения и ограничения</summary>
         <ul>
           {calc.limits.map((limit, i) => <li key={i}>{limit}</li>)}
         </ul>
@@ -1042,8 +1138,10 @@ export function CalculatorView() {
           Учитываются только 8 основных слотов: Эксилус-слот, Умбра-Forma и смена полярности вручную не моделируются.
         </p>
         <p class="muted small">
-          Условные моды, не вошедшие в v1 ({unsupported.length}): {unsupported.slice(0, 24).join(', ')}{unsupported.length > 24 ? '…' : ''}.
-          Базовые данные: WFCD/warframe-items (моды и оружие), формулы — Damage 3.0 (вики, версия 36+); сформировано {new Date(calc.generatedAt).toLocaleDateString('ru-RU')}.
+          В списке выбора — все общие совместимые моды максимального ранга; моды с неучтёнными эффектами (условные проки, хедшоты,
+          конверсия урона и т.п.) помечены и учитываются во вместимости и Forma. Оружейно-специфичные моды, арчвинг и оружие стражей не включены.
+          Базовые данные: WFCD/warframe-items (моды и оружие), формулы статусов — WARFRAME Wiki (Status Effect / Damage over Time, 2025–2026);
+          сформировано {new Date(calc.generatedAt).toLocaleDateString('ru-RU')}.
         </p>
       </details>
 

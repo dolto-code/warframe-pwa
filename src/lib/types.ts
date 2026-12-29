@@ -9,6 +9,8 @@ export interface SearchIndexItem {
   type: string;
   /** Изображение предмета (WFCD CDN), для карточек и списков Кодекса. */
   image?: string | null;
+  /** Локальная миниатюра для быстрой и надёжной загрузки (например, иконки ресурсов). */
+  localIcon?: string | null;
   names: Partial<Record<LocaleCode, string>>;
 }
 
@@ -246,6 +248,20 @@ export interface Effects {
   critDamage?: number;
   fireRate?: number;
   statusChance?: number;
+  /** Бонус к длительности статусов (доля, 0.6 = +60%). */
+  statusDuration?: number;
+  /** Бонус к статусному урону (доля, 0.9 = +90%). */
+  statusDamage?: number;
+  /** Бонус к размеру магазина (доля, 0.3 = +30%). */
+  magazine?: number;
+  /** Бонус к скорости перезарядки (доля; отрицательный — медленнее). */
+  reload?: number;
+  /** Шанс дополнительного Slash-прока при критическом попадании (Hunter Munitions). */
+  forcedSlashOnCrit?: number;
+  /** Шанс дополнительного Slash-прока от Impact-статуса (Internal Bleeding / Hemorrhage). */
+  forcedSlashFromImpact?: number;
+  /** Прибавка к максимуму стаков статуса, шт. (например, +1 к Puncture). */
+  statusStacks?: Partial<Record<DamageType, number>>;
   element?: Partial<Record<DamageType, number>>;
   physical?: Partial<Record<'impact' | 'puncture' | 'slash', number>>;
   faction?: Record<string, number>;
@@ -258,6 +274,9 @@ export type ConditionalKind =
   | 'critDamageAndMultishotPerStack'
   | 'damagePerStatus'
   | 'critDamagePerStack'
+  | 'critChancePerStack'
+  | 'statusChancePerStack'
+  | 'fireRatePerStack'
   | 'damageFlat'
   | 'multishotFlat';
 
@@ -319,6 +338,10 @@ export interface CalcMod {
   stats: string[];
   effects: Effects;
   conditional: Conditional | null;
+  /** Есть ли у мода эффекты, которые реально участвуют в расчёте DPS/статуса. */
+  modeled?: boolean;
+  /** Строки характеристик, не учтённые в расчёте DPS (мод всё равно доступен для вместимости и Forma). */
+  unmodeled?: string[];
 }
 
 export interface CalcArcane {
@@ -361,6 +384,84 @@ export interface BuildState {
 export interface TargetState {
   faction: string;
   armor: number;
+}
+
+// ---------------------------------------------------------------------------
+// Статус и эффекты статуса (результат расчёта)
+// ---------------------------------------------------------------------------
+
+export interface StatusTypeResult {
+  type: DamageType;
+  /** Название эффекта: «Кровотечение», «Вирус», «Коррозия»… */
+  label: string;
+  /** Доля урона этого типа в пуле проков (0..1). */
+  weight: number;
+  procsPerShot: number;
+  procsPerSecond: number;
+  /** Базовая длительность статуса, с. */
+  baseDuration: number;
+  /** Длительность с учётом модов, с. */
+  duration: number;
+  /** Максимум стаков с учётом модов; Infinity — без ограничения. */
+  maxStacks: number;
+  /** Ожидаемые активные стаки в устойчивом бою. */
+  activeStacks: number;
+  /** Эффективный урон DoT за тик (0, если статус не наносит периодический урон). */
+  dotPerTick: number;
+  /** Число тиков одного прока. */
+  ticks: number;
+  /** Суммарный эффективный DoT одного прока. */
+  dotPerProc: number;
+  /** Ожидаемый DoT этого типа в секунду в устойчивом бою. */
+  dotDps: number;
+  /** Короткое описание эффекта для интерфейса. */
+  effect: string;
+}
+
+export interface StatusResult {
+  /** Шанс статуса на попадание (паллету) без Tau-уязвимости. */
+  baseChancePerHit: number;
+  /** Итоговый шанс статуса на попадание с учётом Tau-уязвимости; может быть > 1. */
+  chancePerHit: number;
+  /** Ожидаемое число проков за выстрел (включая гарантированные Slash-проки). */
+  procsPerShot: number;
+  /** Ожидаемое число проков в секунду. */
+  procsPerSecond: number;
+  /** Вероятность хотя бы одного прока за выстрел (0..1). */
+  atLeastOnePerShot: number;
+  /** Множитель длительности статусов (1 + бонус). */
+  durationMult: number;
+  /** Множитель статусного урона (1 + бонус). */
+  damageMult: number;
+  types: StatusTypeResult[];
+  /** Суммарный ожидаемый DoT в секунду (в устойчивом бою). */
+  dotDps: number;
+  /** Ожидаемый суммарный DoT от проков одного выстрела (за всё время действия). */
+  dotPerShot: number;
+  /** Снижение брони статусами (0..1). */
+  armorStrip: number;
+  effectiveArmor: number;
+  armorDr: number;
+  viralStacks: number;
+  viralMultiplier: number;
+  punctureStacks: number;
+  critChanceFlat: number;
+  coldStacks: number;
+  critMultFlat: number;
+  tauStacks: number;
+  /** Множитель шанса статуса от Tau (1 + 0.1 × стаки). */
+  statusVulnerability: number;
+  /** Крит-параметры с учётом Cold/Puncture. */
+  critChance: number;
+  critMult: number;
+  critAvgMult: number;
+  /** Прямой урон/ DPS после дебаффов статусов (броня, крит, Viral). */
+  directAvgShot: number;
+  directBurstDps: number;
+  directSustainedDps: number;
+  /** Полный DPS с учётом эффектов статуса и DoT. */
+  totalBurstDps: number;
+  totalSustainedDps: number;
 }
 
 // ---------------------------------------------------------------------------

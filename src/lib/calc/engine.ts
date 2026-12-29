@@ -1,4 +1,4 @@
-import { clamp } from '../format';
+import { clamp, fmtNum } from '../format';
 import type {
   ArcaneInfo,
   BuildState,
@@ -8,9 +8,11 @@ import type {
   DamageType,
   Effects,
   PrimaryElement,
+  StatusResult,
   TargetState,
 } from '../types';
 import { enemyDamageReduction, factionMultiplier } from './factions';
+import { computeStatus } from './status';
 
 export const PRIMARY_ELEMENTS: PrimaryElement[] = ['toxin', 'electricity', 'cold', 'heat'];
 
@@ -71,17 +73,56 @@ export interface BuildResult {
   types: DamageTypeBreakdown[];
   effects: Effects;
   elementOrder: PrimaryElement[];
+  /** Статус, DoT и эффекты статуса (устойчивый бой по одной цели). */
+  status: StatusResult;
 }
 
 export function emptyEffects(): Effects {
-  return { damage: 0, multishot: 0, critChance: 0, critDamage: 0, fireRate: 0, statusChance: 0, element: {}, physical: {}, faction: {} };
+  return {
+    damage: 0,
+    multishot: 0,
+    critChance: 0,
+    critDamage: 0,
+    fireRate: 0,
+    statusChance: 0,
+    statusDuration: 0,
+    statusDamage: 0,
+    magazine: 0,
+    reload: 0,
+    forcedSlashOnCrit: 0,
+    forcedSlashFromImpact: 0,
+    element: {},
+    physical: {},
+    faction: {},
+    statusStacks: {},
+  };
 }
 
-function addNumber(target: Effects, key: 'damage' | 'multishot' | 'critChance' | 'critDamage' | 'fireRate' | 'statusChance', value: number | undefined) {
+function addNumber(
+  target: Effects,
+  key:
+    | 'damage'
+    | 'multishot'
+    | 'critChance'
+    | 'critDamage'
+    | 'fireRate'
+    | 'statusChance'
+    | 'statusDuration'
+    | 'statusDamage'
+    | 'magazine'
+    | 'reload'
+    | 'forcedSlashOnCrit'
+    | 'forcedSlashFromImpact',
+  value: number | undefined,
+) {
   if (typeof value === 'number' && Number.isFinite(value)) target[key] = (target[key] || 0) + value;
 }
 
-function addNested(target: Effects, key: 'element' | 'physical' | 'faction', add: Record<string, number> | undefined) {
+function addNested(
+  target: Effects,
+  key: 'element' | 'physical' | 'faction' | 'statusStacks',
+  add: Record<string, number> | undefined,
+) {
   if (!add) return;
   for (const [k, v] of Object.entries(add)) {
     if (typeof v === 'number' && Number.isFinite(v)) {
@@ -98,9 +139,16 @@ function mergeModEffects(target: Effects, source: Effects | undefined) {
   addNumber(target, 'critDamage', source.critDamage);
   addNumber(target, 'fireRate', source.fireRate);
   addNumber(target, 'statusChance', source.statusChance);
+  addNumber(target, 'statusDuration', source.statusDuration);
+  addNumber(target, 'statusDamage', source.statusDamage);
+  addNumber(target, 'magazine', source.magazine);
+  addNumber(target, 'reload', source.reload);
+  addNumber(target, 'forcedSlashOnCrit', source.forcedSlashOnCrit);
+  addNumber(target, 'forcedSlashFromImpact', source.forcedSlashFromImpact);
   addNested(target, 'element', source.element as Record<string, number> | undefined);
   addNested(target, 'physical', source.physical as Record<string, number> | undefined);
   addNested(target, 'faction', source.faction);
+  addNested(target, 'statusStacks', source.statusStacks as Record<string, number> | undefined);
 }
 
 export function combineElements(a: PrimaryElement, b: PrimaryElement): DamageType {
@@ -142,6 +190,12 @@ export function collectEffects(
       addNumber(effects, 'damage', (cond.perStatus || 0) * statuses);
     } else if (cond.kind === 'critDamagePerStack') {
       addNumber(effects, 'critDamage', (cond.perStack || 0) * stacks);
+    } else if (cond.kind === 'critChancePerStack') {
+      addNumber(effects, 'critChance', (cond.perStack || 0) * stacks);
+    } else if (cond.kind === 'statusChancePerStack') {
+      addNumber(effects, 'statusChance', (cond.perStack || 0) * stacks);
+    } else if (cond.kind === 'fireRatePerStack') {
+      addNumber(effects, 'fireRate', (cond.perStack || 0) * stacks);
     } else if (cond.kind === 'damageFlat') {
       addNumber(effects, 'damage', (cond.perStack || 0) * stacks);
     } else if (cond.kind === 'multishotFlat') {
@@ -264,14 +318,33 @@ export function computeBuild(
   const rawAvgShot = rawPerShotNoCrit * critAvgMult;
   const burstDps = avgShot * fireRate;
   const isReloadable = !isMelee && weapon.magazine != null && weapon.reload != null;
-  const magazine = isReloadable ? Math.max(1, weapon.magazine as number) : 0;
-  const reload = isReloadable ? Math.max(0, weapon.reload as number) : 0;
+  const magazine = isReloadable ? Math.max(1, (weapon.magazine as number) * (1 + (effects.magazine || 0))) : 0;
+  const reload = isReloadable
+    ? Math.max(0, (weapon.reload as number) / Math.max(0.05, 1 + (effects.reload || 0)))
+    : 0;
   let sustainedDps = burstDps;
   if (isReloadable) {
     const shootingTime = magazine / fireRate;
     const proportion = shootingTime / (shootingTime + reload);
     sustainedDps = burstDps * proportion;
   }
+
+  const status = computeStatus({
+    weapon,
+    target,
+    effects,
+    rawTypes: types.map((t) => ({ type: t.type, raw: t.raw })),
+    multishot,
+    fireRate,
+    critChance,
+    critMult,
+    damageBonus: effects.damage || 0,
+    factionBonus,
+    isMelee,
+    reloadable: isReloadable,
+    magazine,
+    reload,
+  });
 
   return {
     rawAvgShot,
@@ -292,6 +365,7 @@ export function computeBuild(
     types,
     effects,
     elementOrder,
+    status,
   };
 }
 
@@ -306,6 +380,13 @@ export function summarizeEffects(effects: Effects, isMelee = false): string {
   if (effects.critChance) parts.push(`${pct(effects.critChance)} шанса крита`);
   if (effects.critDamage) parts.push(`${pct(effects.critDamage)} крит. урона`);
   if (effects.fireRate) parts.push(`${pct(effects.fireRate)} ${isMelee ? 'скорости атаки' : 'скорости стрельбы'}`);
+  if (effects.statusChance) parts.push(`${pct(effects.statusChance)} шанса статуса`);
+  if (effects.statusDuration) parts.push(`${pct(effects.statusDuration)} длительности статуса`);
+  if (effects.statusDamage) parts.push(`${pct(effects.statusDamage)} статусного урона`);
+  if (effects.magazine) parts.push(`${pct(effects.magazine)} магазина`);
+  if (effects.reload) parts.push(`${pct(effects.reload)} скорости перезарядки`);
+  if (effects.forcedSlashOnCrit) parts.push(`${pct(effects.forcedSlashOnCrit)} шанса Slash при крите`);
+  if (effects.forcedSlashFromImpact) parts.push(`${pct(effects.forcedSlashFromImpact)} шанса Slash от Impact`);
   for (const [k, v] of Object.entries(effects.element || {})) {
     if (v) parts.push(`${pct(v)} ${ELEMENT_RU[k] || k}`);
   }
@@ -314,6 +395,9 @@ export function summarizeEffects(effects: Effects, isMelee = false): string {
   }
   for (const [k, v] of Object.entries(effects.faction || {})) {
     if (v) parts.push(`×${(1 + v).toFixed(2)} по фракции ${FACTION_RU[k] || k}`);
+  }
+  for (const [k, v] of Object.entries(effects.statusStacks || {})) {
+    if (v) parts.push(`+${fmtNum(v, 0)} к макс. стакам статуса ${ELEMENT_RU[k] || k}`);
   }
   return parts.join(', ');
 }
@@ -332,6 +416,8 @@ const ELEMENT_RU: Record<string, string> = {
   radiation: 'радиации',
   blast: 'взрыва',
   gas: 'газа',
+  tau: 'Тау',
+  void: 'Бездны',
 };
 
 const FACTION_RU: Record<string, string> = {

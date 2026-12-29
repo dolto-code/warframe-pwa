@@ -524,7 +524,19 @@ function parseModStatLine(line) {
   m = s.match(/^([+-]\d+(?:\.\d+)?)% Status Chance$/);
   if (m) return { effect: { statusChance: Number(m[1]) / 100 } };
 
-  m = s.match(/^([+-]\d+(?:\.\d+)?)% (Toxin|Electricity|Cold|Heat|Corrosive|Radiation|Viral|Magnetic|Gas|Blast)$/);
+  m = s.match(/^([+-]\d+(?:\.\d+)?)% Status Duration$/);
+  if (m) return { effect: { statusDuration: Number(m[1]) / 100 } };
+
+  m = s.match(/^([+-]\d+(?:\.\d+)?)% Status Damage$/);
+  if (m) return { effect: { statusDamage: Number(m[1]) / 100 } };
+
+  m = s.match(/^([+-]\d+(?:\.\d+)?)% Magazine Capacity$/);
+  if (m) return { effect: { magazine: Number(m[1]) / 100 } };
+
+  m = s.match(/^([+-]\d+(?:\.\d+)?)% Reload Speed$/);
+  if (m) return { effect: { reload: Number(m[1]) / 100 } };
+
+  m = s.match(/^([+-]\d+(?:\.\d+)?)% (Toxin|Electricity|Cold|Heat|Corrosive|Radiation|Viral|Magnetic|Gas|Blast|Tau)(?: Damage)?$/);
   if (m) return { effect: { element: { [m[2].toLowerCase()]: Number(m[1]) / 100 } } };
 
   m = s.match(/^([+-]\d+(?:\.\d+)?)% (Impact|Puncture|Slash)$/);
@@ -538,18 +550,55 @@ function parseModStatLine(line) {
     return { effect: { faction: { [key]: Number(m[1]) - 1 } } };
   }
 
+  // Новые IPS-моды Update 45: «Increase max stacks of Puncture Status by +1».
+  m = s.match(
+    /^Increase max stacks of (Impact|Puncture|Slash|Heat|Cold|Electricity|Toxin|Blast|Corrosive|Gas|Magnetic|Radiation|Viral|Tau|Void) Status by \+(\d+)$/,
+  );
+  if (m) return { effect: { statusStacks: { [m[1].toLowerCase()]: Number(m[2]) } } };
+
+  // Гарантированные Slash-проки: Hunter Munitions и Internal Bleeding / Hemorrhage.
+  m = s.match(/^\+?(\d+(?:\.\d+)?)% chance to apply .* on Critical$/i);
+  if (m) return { effect: { forcedSlashOnCrit: Number(m[1]) / 100 } };
+
+  m = s.match(/^Impact Status Effects have (\d+(?:\.\d+)?)% chance to apply a Slash Status Effect(?: \(x2 when Fire Rate is below 2\.5\))?$/i);
+  if (m) return { effect: { forcedSlashFromImpact: Number(m[1]) / 100 } };
+
   // Harmless stats that do not change our direct-hit DPS model.
   const ignored = [
     /^[+-]?\d+(?:\.\d+)?% Accuracy$/,
     /^[+-]?\d+(?:\.\d+)?% Weapon Recoil$/,
     /^[+-]?\d+(?:\.\d+)?% Zoom$/,
     /^[+-]?\d+(?:\.\d+)?% Projectile Speed$/,
-    /^[+-]?\d+(?:\.\d+)?% Status Duration$/,
     /^[+-]?\d+(?:\.\d+)?% Sprint Speed$/,
+    /^[+-]?\d+(?:\.\d+)?% Movement Speed$/,
     /^[+-]?\d+(?:\.\d+)?% Movement Speed when Aiming$/,
     /^[+-]?\d+(?:\.\d+)?% Accuracy when Aiming$/,
+    /^[+-]?\d+(?:\.\d+)?% Movement Speed when Sliding$/,
+    /^[+-]?\d+(?:\.\d+)?% (?:Slide|Aim Glide) Speed$/,
     /^[+-]?\d+(?:\.\d+)?% Blast Range$/,
+    /^[+-]?\d+(?:\.\d+)?% Blast Radius$/,
+    /^[+-]?\d+(?:\.\d+)?% Ammo Maximum$/,
+    /^[+-]?\d+(?:\.\d+)?% Magazine Reloaded\/s when Holstered$/,
+    /^[+-]?\d+(?:\.\d+)?% Damage Block$/,
+    /^[+-]?\d+(?:\.\d+)?% Chance to Resist Knockdown$/,
+    /^[+-]?\d+(?:\.\d+)?% Heavy Attack Efficiency$/,
+    /^[+-]?\d+(?:\.\d+)?% Heavy Attack Wind Up Speed$/,
+    /^[+-]?\d+(?:\.\d+)?% Combo Count Chance$/,
+    /^[+-]?\d+(?:\.\d+)?% Additional Combo Count Chance$/,
+    /^[+-]?\d+(?:\.\d+)?% Finisher Damage$/,
+    /^[+-]?\d+(?:\.\d+)?% Slam Attack Damage$/,
+    /^[+-]?\d+(?:\.\d+)?% (?:Rifle|Shotgun|Pistol|Melee) Damage on Heavy Attack$/,
+    /^[+-]?\d+(?:\.\d+)?% Melee Damage on Heavy Attack$/,
+    /^[+-]?\d+ (?:Initial Combo|Parry Angle)$/,
+    /^[+-]?\d+(?:\.\d+)?%? Combo Duration$/,
+    /^[+-]?\d+(?:\.\d+)?s Combo Duration$/,
     /^[+-]?\d+(?:\.\d+)? Punch Through$/,
+    /^[+-]?\d+(?:\.\d+)? (?:Range|m .*Range|Meters?)$/,
+    /^\+?\d+(?:\.\d+)?m .*Range$/,
+    /^Converts .*ammo pickups to .*$/i,
+    /^Reduces the chance an enemy will hear gunfire by \d+%\.?$/i,
+    /^With Melee Weapon equipped, unchanneled hits .*$/i,
+    /^Blocking reduces damage taken from enemy abilities by \d+%\.?$/i,
     /^[+-]?\d+(?:\.\d+)? '.*'$/,
   ];
   if (ignored.some((re) => re.test(s))) return { ignore: true };
@@ -559,7 +608,7 @@ function parseModStatLine(line) {
 
 function mergeEffect(effects, effect) {
   for (const [k, v] of Object.entries(effect)) {
-    if (k === 'element' || k === 'physical' || k === 'faction') {
+    if (k === 'element' || k === 'physical' || k === 'faction' || k === 'statusStacks') {
       effects[k] = effects[k] || {};
       for (const [k2, v2] of Object.entries(v)) {
         effects[k][k2] = (effects[k][k2] || 0) + v2;
@@ -571,16 +620,18 @@ function mergeEffect(effects, effect) {
 }
 
 function hasModeledEffect(effects) {
-  return ['damage', 'multishot', 'critChance', 'critDamage', 'fireRate', 'element', 'physical', 'faction'].some(
-    (k) => effects[k] && (typeof effects[k] === 'number' ? Math.abs(effects[k]) > 1e-9 : Object.keys(effects[k]).length > 0),
+  return ['damage', 'multishot', 'critChance', 'critDamage', 'fireRate', 'statusChance', 'statusDuration', 'statusDamage', 'magazine', 'reload', 'forcedSlashOnCrit', 'forcedSlashFromImpact'].some(
+    (k) => typeof effects[k] === 'number' && Math.abs(effects[k]) > 1e-9,
+  ) || ['element', 'physical', 'faction', 'statusStacks'].some(
+    (k) => effects[k] && Object.keys(effects[k]).length > 0,
   );
 }
 
 function hasPositiveModeledEffect(effects) {
-  for (const k of ['damage', 'multishot', 'critChance', 'critDamage', 'fireRate']) {
+  for (const k of ['damage', 'multishot', 'critChance', 'critDamage', 'fireRate', 'statusChance', 'statusDuration', 'statusDamage', 'magazine', 'reload', 'forcedSlashOnCrit', 'forcedSlashFromImpact']) {
     if ((effects[k] || 0) > 1e-9) return true;
   }
-  for (const k of ['element', 'physical', 'faction']) {
+  for (const k of ['element', 'physical', 'faction', 'statusStacks']) {
     if (Object.values(effects[k] || {}).some((v) => v > 1e-9)) return true;
   }
   return false;
@@ -662,6 +713,72 @@ function parseConditionOverload(stats) {
   };
 }
 
+function parseComboStatusChance(stats) {
+  const m = stats.join(' ').match(/\+(\d+(?:\.\d+)?)% Status Chance per Combo Multiplier/i);
+  if (!m) return null;
+  return {
+    kind: 'statusChancePerStack',
+    perStack: Number(m[1]) / 100,
+    maxStacks: 12,
+    label: `За множитель комбо: +${m[1]}% шанса статуса (0–12×)`,
+  };
+}
+
+function parseComboCritChance(stats) {
+  const m = stats.join(' ').match(/\+(\d+(?:\.\d+)?)% Critical Chance stacks with Combo Multiplier/i);
+  if (!m) return null;
+  return {
+    kind: 'critChancePerStack',
+    perStack: Number(m[1]) / 100,
+    maxStacks: 12,
+    label: `За множитель комбо: +${m[1]}% шанса крита (0–12×)`,
+  };
+}
+
+function parseBerserkerFury(stats) {
+  const m = stats.join(' ').match(/\+(\d+(?:\.\d+)?)% Attack Speed.*?Stacks up to (\d+)x/is);
+  if (!m) return null;
+  return {
+    kind: 'fireRatePerStack',
+    perStack: Number(m[1]) / 100,
+    maxStacks: Number(m[2]),
+    label: `За убийство ближним боем: +${m[1]}% скорости атаки за стак (до ${m[2]})`,
+  };
+}
+
+function parseAimCritChance(stats) {
+  const m = stats.join(' ').match(/\+(\d+(?:\.\d+)?)% Critical Chance when Aiming/i);
+  if (!m) return null;
+  return {
+    kind: 'critChancePerStack',
+    perStack: Number(m[1]) / 100,
+    maxStacks: 1,
+    label: `После попадания в уязвимую точку (при прицеливании): +${m[1]}% шанса крита`,
+  };
+}
+
+function parseAimCritDamage(stats) {
+  const m = stats.join(' ').match(/\+(\d+(?:\.\d+)?)% Critical Damage when Aiming/i);
+  if (!m) return null;
+  return {
+    kind: 'critDamagePerStack',
+    perStack: Number(m[1]) / 100,
+    maxStacks: 1,
+    label: `После убийства (при прицеливании): +${m[1]}% крит. урона`,
+  };
+}
+
+function parseGalvanizedElementalist(stats) {
+  const m = stats.join(' ').match(/On Melee Kill:.*?\+(\d+(?:\.\d+)?)% Status Chance.*?Stacks up to (\d+)x/is);
+  if (!m) return null;
+  return {
+    kind: 'statusChancePerStack',
+    perStack: Number(m[1]) / 100,
+    maxStacks: Number(m[2]),
+    label: `За убийство ближним боем: +${m[1]}% шанса статуса за стак (до ${m[2]})`,
+  };
+}
+
 const CONDITIONAL_MOD_PARSERS = {
   'Primary Mod::Galvanized Chamber': (stats) => parseMultishotPerStack(stats),
   'Primary Mod::Galvanized Aptitude': (stats) => parseDamagePerStatusStack(stats, 5),
@@ -671,6 +788,13 @@ const CONDITIONAL_MOD_PARSERS = {
   'Secondary Mod::Galvanized Shot': (stats) => parseDamagePerStatusStack(stats, 5),
   'Melee Mod::Condition Overload': (stats) => parseConditionOverload(stats),
   'Melee Mod::Galvanized Steel': (stats) => parseCritDamagePerStack(stats),
+  'Melee Mod::Weeping Wounds': (stats) => parseComboStatusChance(stats),
+  'Melee Mod::Blood Rush': (stats) => parseComboCritChance(stats),
+  'Melee Mod::Berserker Fury': (stats) => parseBerserkerFury(stats),
+  'Primary Mod::Argon Scope': (stats) => parseAimCritChance(stats),
+  'Primary Mod::Bladed Rounds': (stats) => parseAimCritDamage(stats),
+  'Secondary Mod::Sharpened Bullets': (stats) => parseAimCritDamage(stats),
+  'Melee Mod::Galvanized Elementalist': (stats) => parseGalvanizedElementalist(stats),
 };
 
 // --- Арканы (курируемый список по классам) -------------------------------------
@@ -826,7 +950,7 @@ function buildCalculator({ raw, ruFull }) {
 
   // --- Моды: разбираем общие моды всех классов ----------------------------------
   const modCandidates = [];
-  const skippedConditionalNames = new Set();
+  const unmodeledNames = new Set();
   for (const m of raw['Mods.json'] || []) {
     if (!m.uniqueName || !m.name) continue;
     if (!isGenericMod(m)) continue;
@@ -834,60 +958,37 @@ function buildCalculator({ raw, ruFull }) {
     if (!stats.length) continue;
     const key = `${m.type}::${m.name}`;
     const conditionalParser = CONDITIONAL_MOD_PARSERS[key];
-
+    let conditional = null;
     if (conditionalParser) {
-      const conditional = conditionalParser(stats);
-      if (!conditional) {
-        console.warn(`[calc] cannot parse conditional mod ${key}`);
+      conditional = conditionalParser(stats);
+      if (!conditional) console.warn(`[calc] cannot parse conditional mod ${key}`);
+    }
+    let effects = {};
+    const unmodeled = [];
+    for (const line of stats) {
+      // Строки, которые покрывает условный парсер, не считаем неучтёнными.
+      if (
+        conditional &&
+        (/^On /i.test(line) ||
+          /per Status Type/i.test(line) ||
+          /per Combo Multiplier/i.test(line) ||
+          /stacks with Combo Multiplier/i.test(line) ||
+          /when Aiming/i.test(line) ||
+          /Stacks up to \d+x/i.test(line))
+      ) {
         continue;
       }
-      const maxRank = m.fusionLimit ?? Math.max(0, (m.levelStats?.length || 1) - 1);
-      let effects = {};
-      for (const line of stats) {
-        if (/^On /i.test(line) || /per Status Type/i.test(line)) continue;
-        const parsed = parseModStatLine(line);
-        if (parsed?.effect) mergeEffect(effects, parsed.effect);
-      }
-      modCandidates.push({
-        id: m.uniqueName,
-        name: m.name,
-        nameRu: ruName(m.uniqueName) || m.name,
-        modType: m.type,
-        compat: m.compatName || '',
-        rarity: m.rarity || null,
-        polarity: m.polarity || null,
-        drain: m.baseDrain ?? null,
-        maxDrain: (Number(m.baseDrain) || 0) + maxRank,
-        image: m.imageName ? `${CDN_IMG}${encodeURIComponent(m.imageName)}` : null,
-        maxRank,
-        stats,
-        effects: compactEffects(effects),
-        conditional,
-      });
-      continue;
-    }
-
-    let effects = {};
-    let supported = true;
-    let sawConditional = false;
-    for (const line of stats) {
       const parsed = parseModStatLine(line);
       if (parsed?.effect) {
         mergeEffect(effects, parsed.effect);
       } else if (parsed?.ignore) {
         // ok
       } else {
-        supported = false;
-        if (/On |while |when |per |Stacks|for \d/i.test(line)) sawConditional = true;
-        break;
+        unmodeled.push(line);
       }
     }
-    if (!supported) {
-      if (sawConditional) skippedConditionalNames.add(m.name);
-      continue;
-    }
-    if (!hasModeledEffect(effects)) continue;
-    if (!hasPositiveModeledEffect(effects)) continue;
+    const modeled = Boolean(conditional) || hasModeledEffect(effects);
+    if (unmodeled.length && modeled) unmodeledNames.add(m.name);
     const maxRank = m.fusionLimit ?? Math.max(0, (m.levelStats?.length || 1) - 1);
     modCandidates.push({
       id: m.uniqueName,
@@ -903,7 +1004,9 @@ function buildCalculator({ raw, ruFull }) {
       maxRank,
       stats,
       effects: compactEffects(effects),
-      conditional: null,
+      conditional,
+      modeled,
+      ...(unmodeled.length ? { unmodeled } : {}),
     });
   }
 
@@ -916,9 +1019,17 @@ function buildCalculator({ raw, ruFull }) {
       Math.abs(e.critChance || 0) * 100 +
       Math.abs(e.critDamage || 0) * 80 +
       Math.abs(e.fireRate || 0) * 60 +
+      Math.abs(e.statusChance || 0) * 80 +
+      Math.abs(e.statusDuration || 0) * 60 +
+      Math.abs(e.statusDamage || 0) * 70 +
+      Math.abs(e.magazine || 0) * 40 +
+      Math.abs(e.reload || 0) * 30 +
+      Math.abs(e.forcedSlashOnCrit || 0) * 200 +
+      Math.abs(e.forcedSlashFromImpact || 0) * 100 +
       Object.values(e.element || {}).reduce((a, b) => a + Math.abs(b) * 100, 0) +
       Object.values(e.physical || {}).reduce((a, b) => a + Math.abs(b) * 100, 0) +
-      Object.values(e.faction || {}).reduce((a, b) => a + Math.abs(b) * 100, 0)
+      Object.values(e.faction || {}).reduce((a, b) => a + Math.abs(b) * 100, 0) +
+      Object.values(e.statusStacks || {}).reduce((a, b) => a + Math.abs(b) * 20, 0)
     );
   };
   const bestByName = new Map();
@@ -958,8 +1069,7 @@ function buildCalculator({ raw, ruFull }) {
   }
   arcanes.sort((a, b) => a.arcaneType.localeCompare(b.arcaneType) || a.nameRu.localeCompare(b.nameRu, 'ru'));
 
-  const allowedConditionalNames = new Set(Object.keys(CONDITIONAL_MOD_PARSERS).map((k) => k.split('::')[1]));
-  const unsupportedNames = [...skippedConditionalNames].filter((n) => !allowedConditionalNames.has(n)).sort();
+  const unsupportedNames = [...unmodeledNames].sort();
 
   return {
     generatedAt: new Date().toISOString(),
@@ -968,13 +1078,14 @@ function buildCalculator({ raw, ruFull }) {
     arcanes,
     unsupportedConditionalMods: unsupportedNames,
     limits: [
-      'Охват: основное оружие (винтовки, дробовики, луки, снайперские винтовки, ракетницы), вторичное оружие и ближний бой. Арчвинг и оружие стражей пока не включены.',
-      'Только моды максимального ранга. Условные моды поддержаны выборочно: Galvanized Chamber / Aptitude (основное), Galvanized Hell / Savvy (дробовики), Galvanized Diffusion / Shot (вторичное), Condition Overload и Galvanized Steel (ближний бой). Арканы: Primary Merciless / Deadhead / Dexterity / Frostbite / Blight, Secondary Merciless / Deadhead / Dexterity, Conjunction Voltage, Shotgun Vendetta, Longbow Sharpshot.',
-      'Не моделируются: статусы и DoT (кроме бонусных множителей от статусов у указанных модов и арканов), способности, ривены, инкарнон-формы, Alt-fire/AoE, хедшоты, разброс, пробитие, смена магазина/перезарядки модами, комбо-множитель и стойки ближнего боя, тяжёлые атаки, арканы ближнего боя, оружейно-специфичные моды (Syndicate/Augment/Incarnon и т.п.).',
-      'Дробовики: урон и шанс статуса считаются по базовым pellet-значениям, мультишот — число дробин. Луки/заряжаемое оружие и оружие без магазина/перезарядки считаются по упрощённой модели темпа.',
-      'Средний урон с учётом критов считается по формуле 1 + шанс крита × (множитель − 1); тиры критов не отображаются.',
-      'Броня цели: DR = 90% × √(броня / 2700), как в текущей формуле для врагов; учитывается как общий множитель, без учёта щитов, Overguard и снижения брони.',
-      'Числа — теоретическая оценка для сравнения билдов в одинаковых условиях, а не точная симуляция урона в игре.',
+      'Охват: основное оружие (винтовки, дробовики, луки, снайперские винтовки, ракетницы), вторичное оружие и ближний бой. Арчвинг, оружие стражей и оружейно-специфичные моды (Syndicate / Augment / Incarnon и т.п.) не включены.',
+      'Доступны все общие совместимые моды максимального ранга. Часть эффектов (условные проки, хедшоты, конверсия урона, тяжёлые атаки и т.п.) не влияет на расчёт DPS — такие моды помечены в списке выбора и учитываются во вместимости и Forma.',
+      'Статус: считаются шанс статуса (включая мультишот и Tau-уязвимость), ожидаемые проков за выстрел и в секунду, длительность и статусный урон. Учтены DoT (Slash, Heat, Toxin, Electricity, Gas, Blast), гарантированные Slash-проки (Hunter Munitions, Internal Bleeding / Hemorrhage), Viral, Corrosive, Heat, Cold, Puncture и Tau. Impact, Magnetic, Radiation и Void показаны, но не меняют DPS в этой модели (щиты и Overguard не учитываются).',
+      'Эффекты статуса считаются в устойчивом бою по одной цели: ожидаемые стаки = проков/с × длительность (с ограничением максимума), значения дробные. Corrosive и Heat снижают броню, Viral умножает урон (в модели весь урон идёт по здоровью), Puncture/Cold меняют крит. Броня цели: DR = 90% × √(броня / 2700); щиты, Overguard и иммунитет к статусам не моделируются. Статусный урон учитывает крит, фракционный бонус (двойное применение), броню (кроме Slash) и Viral; типовые фракционные множители для DoT не применяются.',
+      'Условные моды: Galvanized Chamber / Aptitude / Hell / Savvy / Diffusion / Shot, Condition Overload, Galvanized Steel, Weeping Wounds, Blood Rush, Berserker Fury, Argon Scope, Bladed Rounds, Sharpened Bullets, Galvanized Elementalist. Для комбо-модов множитель комбо задаётся стаками 0–12 (0 — без комбо). Арканы: Primary Merciless / Deadhead / Dexterity / Frostbite / Blight, Secondary Merciless / Deadhead / Dexterity, Conjunction Voltage, Shotgun Vendetta, Longbow Sharpshot.',
+      'Не моделируются: способности, ривены, инкарнон-формы, Alt-fire/AoE, хедшоты/weak point, разброс, пробитие, комбо-множитель и стойки ближнего боя, тяжёлые атаки, арканы ближнего боя, конверсия урона, новые комбинированные типы Bind / Marrow / Rend (Tau-урон и Tau-статус учитываются отдельно).',
+      'Дробовики: урон и шанс статуса считаются по базовым pellet-значениям, мультишот — число дробин. Луки/заряжаемое оружие и оружие без магазина/перезарядки считаются по упрощённой модели темпа. Магазин и перезарядка учитывают моды.',
+      'Средний урон с учётом критов считается по формуле 1 + шанс крита × (множитель − 1); тиры критов не отображаются. Числа — теоретическая оценка для сравнения билдов, а не точная симуляция боя.',
     ],
   };
 }
@@ -1264,6 +1375,10 @@ async function main() {
   // скриптом scripts/build-acquisition.mjs из официальных патч-ноутов и вики.
   const acquisitionFile = path.join(ROOT, 'scripts', 'data', 'acquisition.json');
   const acquisition = (await exists(acquisitionFile)) ? (await readJson(acquisitionFile))?.items || {} : {};
+  // Локальные миниатюры Кодекса (сейчас — иконки ресурсов), чтобы список
+  // ресурсов не зависел от доступности CDN и загружался мгновенно.
+  const iconManifestFile = path.join(ROOT, 'scripts', 'data', 'codex-icons.json');
+  const iconManifest = (await exists(iconManifestFile)) ? (await readJson(iconManifestFile)) || {} : {};
 
   const seen = new Set();
   const indexItems = [];
@@ -1307,6 +1422,7 @@ async function main() {
         cat: cat.slug,
         type: item.type || '',
         image: item.imageName ? `${CDN_IMG}${encodeURIComponent(item.imageName)}` : null,
+        ...(iconManifest[item.uniqueName] ? { localIcon: iconManifest[item.uniqueName] } : {}),
         names,
       });
       details.push(detail);

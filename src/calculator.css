@@ -925,6 +925,124 @@
 }
 
 /* --------------------------------------------------------------------------
+   Статус, DoT и эффекты статуса
+   -------------------------------------------------------------------------- */
+
+.dps-label-sub {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 197, 92, 0.32);
+  background: rgba(239, 197, 92, 0.08);
+  color: #f0d797;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  vertical-align: middle;
+}
+
+.build-status {
+  gap: 7px;
+}
+
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 241, 230, 0.13);
+  background: rgba(246, 241, 230, 0.035);
+  color: var(--dim, #b8ae9c);
+  font-size: 0.69rem;
+  line-height: 1.3;
+}
+
+.status-chip b {
+  color: var(--gold-strong, #ffefc4);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-list {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.status-row {
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(246, 241, 230, 0.1);
+  background: rgba(246, 241, 230, 0.025);
+}
+
+.status-row.has-dot {
+  border-color: rgba(239, 197, 92, 0.24);
+  background: linear-gradient(180deg, rgba(239, 197, 92, 0.07), rgba(246, 241, 230, 0.02));
+}
+
+.status-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.status-row-name {
+  color: #fff8ea;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.status-row-name small {
+  margin-left: 3px;
+  color: var(--dim, #b8ae9c);
+  font-size: 0.66rem;
+  font-weight: 500;
+}
+
+.status-row-procs {
+  color: #e6dcc7;
+  font-size: 0.68rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.status-row-effect {
+  margin-top: 2px;
+  color: var(--dim, #b8ae9c);
+  font-size: 0.7rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.status-note,
+.status-empty {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.breakdown-note {
+  margin: 0;
+  line-height: 1.45;
+}
+
+/* --------------------------------------------------------------------------
    Модальное окно выбора мода
    -------------------------------------------------------------------------- */
 
@@ -934,6 +1052,38 @@
 
 .mod-picker .modal-body {
   padding-bottom: 22px;
+}
+
+.mod-picker-filters {
+  margin-top: 2px;
+  gap: 5px;
+}
+
+.mod-picker-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  font-size: 0.74rem;
+  line-height: 1.2;
+}
+
+.mod-picker-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(246, 241, 230, 0.08);
+  color: var(--dim, #b8ae9c);
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mod-picker-filter.active .mod-picker-filter-count {
+  background: rgba(26, 22, 13, 0.16);
+  color: #1a160d;
 }
 
 .mod-picker-tools {
@@ -1049,8 +1199,20 @@
 }
 
 .mod-pick-main .mod-effect-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 5px;
   font-size: 0.7rem;
   line-height: 1.35;
+}
+
+.mod-pick-main .mod-effect-summary .chip {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 0.58rem;
+  line-height: 1.35;
+  padding: 2px 6px;
 }
 
 .mod-pick-side {

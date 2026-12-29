@@ -10,7 +10,7 @@ import {
   typeLabel,
 } from '../lib/labels';
 import { fmtInt, fmtNum, fmtPercent } from '../lib/format';
-import { imageFallbackUrl } from '../lib/images';
+import { imageFallbackUrl, publicImageUrl } from '../lib/images';
 import { Icon } from './Icon';
 
 function itemLabel(item: SearchIndexItem): string {
@@ -178,8 +178,12 @@ export function ItemModal({
 
   const d = detail;
   const title = d?.nameRu || itemLabel(item);
+  const localIcon = publicImageUrl(item.localIcon);
   const imageFallback = imageFallbackUrl(d?.image);
-  const imageSrc = imageStage === 0 ? d?.image : imageStage === 1 ? imageFallback : null;
+  const imageSources = [localIcon, d?.image, imageFallback].filter(
+    (src, index, all): src is string => Boolean(src) && all.indexOf(src) === index,
+  );
+  const imageSrc = imageSources[imageStage] || null;
   const hasRecipeLinks = Boolean(d?.recipe?.some((r) => r.id));
   const hasCraftable = Boolean(d?.recipe?.some((r) => r.craft));
 

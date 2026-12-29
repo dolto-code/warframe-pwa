@@ -13,7 +13,7 @@ import {
   type CodexPageState,
 } from '../lib/codex';
 import { catLabel, typeLabel } from '../lib/labels';
-import { imageFallbackUrl } from '../lib/images';
+import { imageFallbackUrl, publicImageUrl } from '../lib/images';
 import { Icon } from './Icon';
 import { ItemModal } from './ItemModal';
 
@@ -66,17 +66,28 @@ interface CodexBackEntry {
  */
 function CodexThumb({ item }: { item: SearchIndexItem }) {
   const [stage, setStage] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
   useEffect(() => {
     setStage(0);
+    // Картинка из кэша может успеть загрузиться до этого эффекта: не сбрасываем
+    // её в «пустое» состояние, иначе под буквой-заглушкой она так и останется скрытой.
+    const img = imgRef.current;
+    setLoaded(Boolean(img && img.complete && img.naturalWidth > 0));
   }, [item.id]);
   const letter = (itemLabel(item).trim().charAt(0) || '?').toUpperCase();
+  const localSrc = publicImageUrl(item.localIcon);
   const fallbackSrc = imageFallbackUrl(item.image);
-  const src = stage === 0 ? item.image : stage === 1 ? fallbackSrc : null;
+  const sources = [localSrc, item.image, fallbackSrc].filter(
+    (src, index, all): src is string => Boolean(src) && all.indexOf(src) === index,
+  );
+  const src = sources[stage] || null;
   return (
     <span class="codex-thumb" aria-hidden="true">
       {src ? (
         <img
-          class="codex-thumb-img"
+          ref={imgRef}
+          class={`codex-thumb-img${loaded ? ' is-loaded' : ''}`}
           src={src}
           alt=""
           width="58"
@@ -84,11 +95,14 @@ function CodexThumb({ item }: { item: SearchIndexItem }) {
           loading="lazy"
           decoding="async"
           draggable={false}
-          onError={() => setStage((value) => value + 1)}
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            setLoaded(false);
+            setStage((value) => value + 1);
+          }}
         />
-      ) : (
-        <span class="codex-thumb-fallback">{letter}</span>
-      )}
+      ) : null}
+      {!loaded ? <span class="codex-thumb-fallback">{letter}</span> : null}
     </span>
   );
 }

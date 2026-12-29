@@ -2,6 +2,10 @@ import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Идентификатор сборки: попадает в футер приложения и в version.json.
+// По нему открытая страница понимает, что на сервере уже лежит новая версия.
+const buildId = new Date().toISOString();
+
 const marketProxy = {
   '/api/market': {
     target: 'https://api.warframe.market',
@@ -18,8 +22,21 @@ const marketProxy = {
 
 export default defineConfig({
   base: './',
+  define: {
+    __BUILD_ID__: JSON.stringify(buildId),
+  },
   plugins: [
     preact(),
+    {
+      name: 'primewiki-build-version',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'version.json',
+          source: JSON.stringify({ build: buildId }),
+        });
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
