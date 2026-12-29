@@ -10,6 +10,7 @@ import {
   typeLabel,
 } from '../lib/labels';
 import { fmtInt, fmtNum, fmtPercent } from '../lib/format';
+import { imageFallbackUrl } from '../lib/images';
 import { Icon } from './Icon';
 
 function itemLabel(item: SearchIndexItem): string {
@@ -68,8 +69,8 @@ function RecipeRow({
               class="recipe-link"
               type="button"
               onClick={() => onOpenItem?.(entry.id!)}
-              title="Открыть страницу с источниками добычи"
-              aria-label={`Открыть страницу: ${entry.name}`}
+              title="Открыть карточку в Кодексе"
+              aria-label={`Открыть карточку в Кодексе: ${entry.name}`}
             >
               <span>{entry.name}</span>
               <Icon name="chevronRight" size={13} />
@@ -153,6 +154,7 @@ export function ItemModal({
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [imageStage, setImageStage] = useState(0);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -171,10 +173,13 @@ export function ItemModal({
   // При переходе по рецепту (ресурс → другой ресурс) возвращаем содержимое карточки к началу.
   useEffect(() => {
     bodyRef.current?.scrollTo({ top: 0 });
+    setImageStage(0);
   }, [item.id]);
 
   const d = detail;
   const title = d?.nameRu || itemLabel(item);
+  const imageFallback = imageFallbackUrl(d?.image);
+  const imageSrc = imageStage === 0 ? d?.image : imageStage === 1 ? imageFallback : null;
   const hasRecipeLinks = Boolean(d?.recipe?.some((r) => r.id));
   const hasCraftable = Boolean(d?.recipe?.some((r) => r.craft));
 
@@ -190,13 +195,11 @@ export function ItemModal({
         <div class="modal-head">
           <div class="modal-title-row">
             <div class="modal-icon" aria-hidden="true">
-              {d?.image ? (
+              {imageSrc ? (
                 <img
-                  src={d.image}
+                  src={imageSrc}
                   alt=""
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.display = 'none';
-                  }}
+                  onError={() => setImageStage((value) => value + 1)}
                 />
               ) : (
                 <span class="icon-placeholder">{(d?.name || item.name).slice(0, 1)}</span>
@@ -325,7 +328,7 @@ export function ItemModal({
                   {hasRecipeLinks || hasCraftable ? (
                     <p class="muted small recipe-hint">
                       {hasRecipeLinks
-                        ? 'Названия ресурсов кликабельны — откроется их страница с местами добычи и шансами.'
+                        ? 'Названия ресурсов кликабельны — откроется карточка в разделе «Ресурсы и материалы» с местами добычи и шансами.'
                         : 'Нажмите «Развернуть» у компонента, чтобы увидеть ресурсы и стоимость его крафта.'}
                       {hasRecipeLinks && hasCraftable ? ' У составных частей можно нажать «Развернуть», чтобы увидеть их рецепт.' : ''}
                     </p>

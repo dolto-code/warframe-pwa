@@ -1,0 +1,185 @@
+/* ------------------------------------------------------------------ */
+/* Кодекс: миниатюры предметов в списках и кликабельные ресурсы        */
+/* Подключается после layout.css; всё новое оформление — с префиксом   */
+/* .codex-*, чтобы не задеть остальные экраны.                         */
+/* ------------------------------------------------------------------ */
+
+/* Строка/карточка результата: миниатюра слева, имя и теги — справа.
+   Сетка с minmax(0, 1fr) не даёт длинным названиям и бейджам распереть
+   карточку и вызвать горизонтальный скролл на телефоне. */
+.codex-view .codex-results .codex-result-item {
+  --codex-thumb: 58px;
+  display: grid;
+  grid-template-columns: var(--codex-thumb) minmax(0, 1fr) 16px;
+  grid-template-areas:
+    'thumb main chevron'
+    'thumb tags chevron';
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+.codex-view .codex-result-item > .codex-thumb {
+  grid-area: thumb;
+  align-self: center;
+}
+
+.codex-view .codex-result-item > .result-main {
+  grid-area: main;
+  min-width: 0;
+}
+
+.codex-view .codex-result-item > .result-tags {
+  grid-area: tags;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: none;
+}
+
+.codex-view .codex-result-item > .icon {
+  grid-area: chevron;
+  align-self: center;
+  justify-self: end;
+}
+
+.codex-view .codex-result-item:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* Тёмная скруглённая подложка под игровую иконку предмета. */
+.codex-view .codex-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--codex-thumb, 58px);
+  height: var(--codex-thumb, 58px);
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgba(239, 197, 92, 0.24);
+  background:
+    radial-gradient(circle at 32% 22%, rgba(239, 197, 92, 0.17), transparent 62%),
+    linear-gradient(160deg, #241e16, #0c0a08 78%);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.06), 0 6px 14px rgba(0, 0, 0, 0.26);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.codex-view .codex-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.42));
+  transition: transform 0.2s ease;
+}
+
+.codex-view .codex-thumb-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--gold);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  opacity: 0.9;
+}
+
+.codex-view .codex-result-item:hover .codex-thumb {
+  border-color: rgba(239, 197, 92, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.08), 0 8px 18px rgba(0, 0, 0, 0.34);
+}
+
+.codex-view .codex-result-item:hover .codex-thumb-img {
+  transform: scale(1.05);
+}
+
+/* На узких экранах миниатюра чуть меньше, а текст и бейджи переносятся
+   внутри своей колонки — без горизонтальной прокрутки. */
+@media (max-width: 720px) {
+  .codex-view .codex-results .codex-result-item {
+    --codex-thumb: 50px;
+    column-gap: 10px;
+    padding: 9px 10px;
+    border-radius: 11px;
+  }
+
+  .codex-view .codex-thumb {
+    border-radius: 10px;
+  }
+
+  .codex-view .codex-thumb-img {
+    padding: 3px;
+  }
+
+  .codex-view .codex-result-item .result-latin {
+    font-size: 0.72rem;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Рецепты: ресурсы и компоненты выглядят как заметные ссылки-кнопки    */
+/* ------------------------------------------------------------------ */
+
+.recipe-row .recipe-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 197, 92, 0.32);
+  background: linear-gradient(180deg, rgba(239, 197, 92, 0.14), rgba(239, 197, 92, 0.06));
+  color: #ffe9b3;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(239, 197, 92, 0.55);
+  text-underline-offset: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.05);
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease,
+    text-decoration-color 0.15s ease;
+}
+
+.recipe-row .recipe-link:hover {
+  color: #fffdf7;
+  border-color: rgba(239, 197, 92, 0.74);
+  background: linear-gradient(180deg, rgba(239, 197, 92, 0.27), rgba(239, 197, 92, 0.12));
+  text-decoration-color: var(--gold);
+  box-shadow: 0 0 0 1px rgba(239, 197, 92, 0.14), 0 6px 16px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 250, 235, 0.1);
+}
+
+.recipe-row .recipe-link:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.recipe-row .recipe-link .icon {
+  flex: none;
+  color: var(--gold);
+  opacity: 0.9;
+  transition: transform 0.15s ease, opacity 0.15s ease, color 0.15s ease;
+}
+
+.recipe-row .recipe-link:hover .icon {
+  transform: translateX(2px);
+  opacity: 1;
+  color: #fff3cf;
+}
+
+@media (max-width: 720px) {
+  .recipe-row .recipe-link {
+    padding: 2px 6px;
+  }
+}

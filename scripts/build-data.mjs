@@ -803,6 +803,8 @@ function buildCalculator({ raw, ruFull }) {
         name: w.name,
         nameRu: ruName(w.uniqueName) || w.name,
         image: w.imageName ? `${CDN_IMG}${encodeURIComponent(w.imageName)}` : null,
+        polarities: Array.isArray(w.polarities) ? w.polarities.filter(Boolean) : [],
+        exilusPolarity: w.exilusPolarity || null,
         masteryReq: w.masteryReq ?? null,
         trigger: w.trigger || null,
         slot,
@@ -839,6 +841,7 @@ function buildCalculator({ raw, ruFull }) {
         console.warn(`[calc] cannot parse conditional mod ${key}`);
         continue;
       }
+      const maxRank = m.fusionLimit ?? Math.max(0, (m.levelStats?.length || 1) - 1);
       let effects = {};
       for (const line of stats) {
         if (/^On /i.test(line) || /per Status Type/i.test(line)) continue;
@@ -854,7 +857,9 @@ function buildCalculator({ raw, ruFull }) {
         rarity: m.rarity || null,
         polarity: m.polarity || null,
         drain: m.baseDrain ?? null,
-        maxRank: m.fusionLimit ?? Math.max(0, (m.levelStats?.length || 1) - 1),
+        maxDrain: (Number(m.baseDrain) || 0) + maxRank,
+        image: m.imageName ? `${CDN_IMG}${encodeURIComponent(m.imageName)}` : null,
+        maxRank,
         stats,
         effects: compactEffects(effects),
         conditional,
@@ -883,6 +888,7 @@ function buildCalculator({ raw, ruFull }) {
     }
     if (!hasModeledEffect(effects)) continue;
     if (!hasPositiveModeledEffect(effects)) continue;
+    const maxRank = m.fusionLimit ?? Math.max(0, (m.levelStats?.length || 1) - 1);
     modCandidates.push({
       id: m.uniqueName,
       name: m.name,
@@ -892,7 +898,9 @@ function buildCalculator({ raw, ruFull }) {
       rarity: m.rarity || null,
       polarity: m.polarity || null,
       drain: m.baseDrain ?? null,
-      maxRank: m.fusionLimit ?? Math.max(0, (m.levelStats?.length || 1) - 1),
+      maxDrain: (Number(m.baseDrain) || 0) + maxRank,
+      image: m.imageName ? `${CDN_IMG}${encodeURIComponent(m.imageName)}` : null,
+      maxRank,
       stats,
       effects: compactEffects(effects),
       conditional: null,
@@ -1298,6 +1306,7 @@ async function main() {
         name: item.name,
         cat: cat.slug,
         type: item.type || '',
+        image: item.imageName ? `${CDN_IMG}${encodeURIComponent(item.imageName)}` : null,
         names,
       });
       details.push(detail);

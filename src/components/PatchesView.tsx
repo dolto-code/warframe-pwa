@@ -37,7 +37,7 @@ export function PatchesView() {
 
   if (loading) {
     return (
-      <div class="view">
+      <div class="view news-view">
         <div class="view-head"><div><h1>Новости</h1><p class="view-sub">Обновления, хотфиксы и события Warframe на русском</p></div></div>
         <div class="skeleton-line" />
         {[0, 1, 2, 3].map((i) => <div class="skeleton-card" key={i} />)}
@@ -48,7 +48,7 @@ export function PatchesView() {
 
   if (error || !data) {
     return (
-      <div class="view">
+      <div class="view news-view">
         <div class="view-head"><div><h1>Новости</h1><p class="view-sub">Обновления, хотфиксы и события Warframe на русском</p></div></div>
         <div class="state-panel error-panel">
           <Icon name="warning" size={28} />
@@ -61,7 +61,7 @@ export function PatchesView() {
   }
 
   return (
-    <div class="view">
+    <div class="view news-view">
       <div class="view-head">
         <div>
           <h1>Новости</h1>

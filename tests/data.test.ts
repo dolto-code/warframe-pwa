@@ -197,6 +197,31 @@ describe('сгенерированный датасет предметов', () 
     expect(relicWithRewards?.relicRewards?.[0]?.chance).toBeGreaterThan(0);
   });
 
+  it('в данных есть картинки для Кодекса и полярности/дренаж для слотов модов', () => {
+    const ash = index.find((i) => i.name === 'Ash');
+    expect(ash?.image).toMatch(/^https:\/\/cdn\.warframestat\.us\/img\/Ash\.png$/);
+
+    const braton = calc.weapons.find((w) => w.name === 'Braton Prime');
+    const soma = calc.weapons.find((w) => w.name === 'Soma Prime');
+    const boltor = calc.weapons.find((w) => w.name === 'Boltor');
+    expect(braton?.polarities).toEqual([]);
+    expect(braton?.exilusPolarity).toBe('naramon');
+    expect(soma?.polarities).toEqual(['madurai', 'madurai']);
+    expect(boltor?.polarities).toEqual(['vazarin']);
+    expect(braton?.image).toMatch(/^https:\/\/cdn\.warframestat\.us\/img\//);
+
+    const serration = calc.mods.find((m) => m.name === 'Serration')!;
+    const splitChamber = calc.mods.find((m) => m.name === 'Split Chamber')!;
+    expect(serration.polarity).toBe('madurai');
+    expect(serration.maxDrain).toBe(14);
+    expect(serration.image).toMatch(/^https:\/\/cdn\.warframestat\.us\/img\//);
+    expect(splitChamber.maxDrain).toBe(15);
+    // maxDrain — дренаж максимального ранга: базовый дренаж + число рангов.
+    for (const mod of calc.mods) {
+      expect(mod.maxDrain, mod.name).toBe((mod.drain ?? 0) + mod.maxRank);
+    }
+  });
+
   it('сырые данные не тащим целиком: индекс и категории компактны', () => {
     const indexSize = fs.statSync(path.join(root, 'public', 'data', 'search-index.json')).size;
     expect(indexSize).toBeLessThan(4 * 1024 * 1024);

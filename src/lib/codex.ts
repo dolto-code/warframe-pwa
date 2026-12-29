@@ -110,6 +110,54 @@ export function findCodexBlock(slug: string | null | undefined): CodexBlock | un
   return CODEX_BLOCKS.find((b) => b.slug === slug);
 }
 
+/**
+ * Состояние страницы Кодекса, на которую нужно вернуться из карточки.
+ * Хранится в истории переходов по рецептам вместе с предметом.
+ */
+export interface CodexPageState {
+  blockSlug: string | null;
+  query: string;
+  visibleCount: number;
+}
+
+/** Раздел Кодекса, к которому относится категория предмета (или null). */
+export function codexBlockForCat(cat: string | null | undefined): string | null {
+  return findCodexBlock(cat)?.slug || null;
+}
+
+export interface CodexHashState {
+  /** Известный раздел Кодекса или null. */
+  cat: string | null;
+  q: string;
+  item: string | null;
+}
+
+/** Разбирает `#/search?cat=…&q=…&item=…`; неизвестные разделы отбрасываются. */
+export function readCodexHash(hash: string): CodexHashState {
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(hash.split('?')[1] || '');
+  } catch {
+    params = new URLSearchParams();
+  }
+  return {
+    cat: findCodexBlock(params.get('cat'))?.slug || null,
+    q: params.get('q') || '',
+    item: params.get('item') || null,
+  };
+}
+
+/** Собирает hash Кодекса: раздел, поисковый запрос и открытая карточка. */
+export function buildCodexHash(state: { cat?: string | null; q?: string; item?: string | null }): string {
+  const search = new URLSearchParams();
+  if (state.cat) search.set('cat', state.cat);
+  const q = (state.q || '').trim();
+  if (q) search.set('q', q);
+  if (state.item) search.set('item', state.item);
+  const qs = search.toString();
+  return `#/search${qs ? `?${qs}` : ''}`;
+}
+
 /** Русское склонение: 1 предмет, 2 предмета, 5 предметов. */
 export function itemsCountLabel(count: number): string {
   const n = Math.abs(count);

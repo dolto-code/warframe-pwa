@@ -2,8 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ItemDetail, SearchIndexItem } from '../lib/types';
 import { loadCategoryItems, loadSearchIndex } from '../lib/data';
 import { searchItems } from '../lib/search';
-import { CODEX_BLOCKS, findCodexBlock, itemsCountLabel, type CodexBlock } from '../lib/codex';
+import {
+  CODEX_BLOCKS,
+  buildCodexHash,
+  codexBlockForCat,
+  findCodexBlock,
+  itemsCountLabel,
+  readCodexHash,
+  type CodexBlock,
+  type CodexPageState,
+} from '../lib/codex';
 import { catLabel, typeLabel } from '../lib/labels';
+import { imageFallbackUrl } from '../lib/images';
 import { Icon } from './Icon';
 import { ItemModal } from './ItemModal';
 
@@ -18,26 +28,19 @@ function itemLabel(item: SearchIndexItem): string {
   return item.names.ru || item.name;
 }
 
-function readHashParams(): URLSearchParams {
-  try {
-    return new URLSearchParams(window.location.hash.split('?')[1] || '');
-  } catch {
-    return new URLSearchParams();
-  }
-}
-
 /** Меняем hash без перезагрузки и без события hashchange — вкладка остаётся «Кодексом». */
-function replaceCodexHash(params: { cat?: string | null; q?: string; item?: string }): void {
-  const search = new URLSearchParams();
-  if (params.cat) search.set('cat', params.cat);
-  if (params.q) search.set('q', params.q);
-  if (params.item) search.set('item', params.item);
-  const qs = search.toString();
+function applyCodexHash(params: { cat?: string | null; q?: string; item?: string | null }): void {
+  const next = buildCodexHash(params);
   try {
-    window.history.replaceState(null, '', `#/search${qs ? `?${qs}` : ''}`);
+    if (window.location.hash !== next) window.history.replaceState(null, '', next);
   } catch {
     /* ignore */
   }
+}
+
+/** Страница раздела, в котором лежит предмет: ресурсы открываются поверх «Ресурсов и материалов». */
+function itemPage(item: SearchIndexItem): CodexPageState {
+  return { blockSlug: codexBlockForCat(item.cat), query: '', visibleCount: PAGE_SIZE };
 }
 
 interface InitialState {
@@ -46,11 +49,48 @@ interface InitialState {
 }
 
 function readInitialState(): InitialState {
-  const params = readHashParams();
-  const cat = findCodexBlock(params.get('cat'))?.slug || null;
+  const params = readCodexHash(window.location.hash);
   // При глубокой ссылке на предмет сначала открываем его раздел, а карточку покажем после загрузки индекса.
-  const q = params.get('item') ? '' : params.get('q') || '';
-  return { cat, q };
+  return { cat: params.cat, q: params.item ? '' : params.q };
+}
+
+interface CodexBackEntry {
+  item: SearchIndexItem;
+  /** Раздел и поиск, которые были видны за карточкой этого предмета. */
+  page: CodexPageState;
+}
+
+/**
+ * Игровая миниатюра предмета в списке Кодекса. Картинка декоративная (имя рядом),
+ * грузится лениво, а при ошибке CDN заменяется буквой на тёмной подложке.
+ */
+function CodexThumb({ item }: { item: SearchIndexItem }) {
+  const [stage, setStage] = useState(0);
+  useEffect(() => {
+    setStage(0);
+  }, [item.id]);
+  const letter = (itemLabel(item).trim().charAt(0) || '?').toUpperCase();
+  const fallbackSrc = imageFallbackUrl(item.image);
+  const src = stage === 0 ? item.image : stage === 1 ? fallbackSrc : null;
+  return (
+    <span class="codex-thumb" aria-hidden="true">
+      {src ? (
+        <img
+          class="codex-thumb-img"
+          src={src}
+          alt=""
+          width="58"
+          height="58"
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setStage((value) => value + 1)}
+        />
+      ) : (
+        <span class="codex-thumb-fallback">{letter}</span>
+      )}
+    </span>
+  );
 }
 
 export function CodexView({ onOpenMarket }: Props) {
@@ -62,7 +102,7 @@ export function CodexView({ onOpenMarket }: Props) {
   const [query, setQuery] = useState(initial.q);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selected, setSelected] = useState<SearchIndexItem | null>(null);
-  const [backStack, setBackStack] = useState<SearchIndexItem[]>([]);
+  const [backStack, setBackStack] = useState<CodexBackEntry[]>([]);
   const [detail, setDetail] = useState<ItemDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -71,6 +111,12 @@ export function CodexView({ onOpenMarket }: Props) {
   const deepLinkHandled = useRef(false);
 
   const block = findCodexBlock(blockSlug);
+  const currentPage = (): CodexPageState => ({ blockSlug, query, visibleCount });
+  const applyPage = (page: CodexPageState) => {
+    setBlockSlug(page.blockSlug);
+    setQuery(page.query);
+    setVisibleCount(page.visibleCount);
+  };
 
   const load = async () => {
     setLoading(true);
@@ -88,13 +134,21 @@ export function CodexView({ onOpenMarket }: Props) {
     void load();
   }, []);
 
-  const openItem = async (item: SearchIndexItem, push = false) => {
+  /**
+   * Открывает карточку предмета, не сбрасывая раздел/поиск позади неё.
+   * `page` — страница, которая должна остаться за модалкой (по умолчанию текущая),
+   * `push` — сохранить текущий предмет и страницу в историю возврата.
+   */
+  const openItem = async (item: SearchIndexItem, opts: { page?: CodexPageState; push?: boolean } = {}) => {
     const request = ++detailRequest.current;
-    if (push && selected && selected.id !== item.id) {
-      setBackStack((stack) => [...stack, selected]);
+    const page = opts.page ?? currentPage();
+    if (opts.push && selected && selected.id !== item.id) {
+      setBackStack((stack) => [...stack, { item: selected, page: currentPage() }]);
     }
+    if (opts.page) applyPage(opts.page);
     setSelected(item);
-    replaceCodexHash({ item: item.id });
+    // В hash храним и раздел, и запрос: закрытие карточки оставляет нужный раздел, а ссылку можно открыть заново.
+    applyCodexHash({ cat: page.blockSlug, q: page.query, item: item.id });
 
     const cached = detailCache.current.get(item.id);
     if (cached) {
@@ -125,14 +179,11 @@ export function CodexView({ onOpenMarket }: Props) {
   useEffect(() => {
     if (!index || deepLinkHandled.current) return;
     deepLinkHandled.current = true;
-    const itemId = readHashParams().get('item');
+    const itemId = readCodexHash(window.location.hash).item;
     if (!itemId) return;
     const found = index.find((i) => i.id === itemId);
     if (found) {
-      setBlockSlug(found.cat);
-      setQuery('');
-      setVisibleCount(PAGE_SIZE);
-      void openItem(found);
+      void openItem(found, { page: itemPage(found) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index]);
@@ -143,23 +194,19 @@ export function CodexView({ onOpenMarket }: Props) {
   useEffect(() => {
     const onHash = () => {
       if (!window.location.hash.startsWith('#/search')) return;
-      const params = readHashParams();
-      const itemId = params.get('item');
-      if (itemId) {
+      const params = readCodexHash(window.location.hash);
+      if (params.item) {
         if (!index) return;
-        const found = index.find((i) => i.id === itemId);
+        const found = index.find((i) => i.id === params.item);
         if (!found || found.id === selected?.id) return;
         setBackStack([]);
-        setBlockSlug(found.cat);
-        setQuery('');
-        setVisibleCount(PAGE_SIZE);
-        void openItem(found);
+        void openItem(found, { page: itemPage(found) });
         return;
       }
       setSelected(null);
       setBackStack([]);
-      setBlockSlug(findCodexBlock(params.get('cat'))?.slug || null);
-      setQuery(params.get('q') || '');
+      setBlockSlug(params.cat);
+      setQuery(params.q);
       setVisibleCount(PAGE_SIZE);
     };
     window.addEventListener('hashchange', onHash);
@@ -170,14 +217,15 @@ export function CodexView({ onOpenMarket }: Props) {
   const closeModal = useCallback(() => {
     setSelected(null);
     setBackStack([]);
-    replaceCodexHash({ cat: blockSlug, q: query.trim() });
+    // Закрытие карточки ресурса оставляет раздел «Ресурсы и материалы», а не старые результаты поиска.
+    applyCodexHash({ cat: blockSlug, q: query });
   }, [blockSlug, query]);
 
   const openBlock = (block: CodexBlock) => {
     setBlockSlug(block.slug);
     setQuery('');
     setVisibleCount(PAGE_SIZE);
-    replaceCodexHash({ cat: block.slug });
+    applyCodexHash({ cat: block.slug });
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -185,27 +233,30 @@ export function CodexView({ onOpenMarket }: Props) {
     setBlockSlug(null);
     setQuery('');
     setVisibleCount(PAGE_SIZE);
-    replaceCodexHash({});
+    applyCodexHash({});
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleLinkedItem = (id: string) => {
     if (!index || id === selected?.id) return;
     const found = index.find((i) => i.id === id);
-    if (found) void openItem(found, true);
+    if (!found) return;
+    // Ресурс/компонент открывается в своём разделе (для ресурсов — blockSlug='resources').
+    const page = itemPage(found);
+    const sectionChanged = page.blockSlug !== blockSlug || page.query !== query;
+    // В историю возврата попадает и предмет, и страница, с которой ушли (раздел + поиск).
+    void openItem(found, { page, push: true });
+    if (sectionChanged) window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleBack = () => {
     const prev = backStack[backStack.length - 1];
     if (!prev) return;
     setBackStack((stack) => stack.slice(0, -1));
-    void openItem(prev);
+    const sectionChanged = prev.page.blockSlug !== blockSlug || prev.page.query !== query;
+    void openItem(prev.item, { page: prev.page });
+    if (sectionChanged) window.scrollTo({ top: 0, behavior: 'auto' });
   };
-
-  // При смене запроса или раздела снова показываем первые 10 предметов.
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [query, blockSlug]);
 
   const blockCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -232,7 +283,7 @@ export function CodexView({ onOpenMarket }: Props) {
   const visibleItems = outcome ? outcome.items.slice(0, visibleCount) : [];
   const hasMore = outcome ? visibleItems.length < outcome.total : false;
   const blockCount = block ? blockCounts.get(block.slug) || 0 : 0;
-  const backItem = backStack[backStack.length - 1];
+  const backEntry = backStack[backStack.length - 1];
 
   if (loading) {
     return (
@@ -310,14 +361,26 @@ export function CodexView({ onOpenMarket }: Props) {
         <input
           type="search"
           value={query}
-          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+          onInput={(e) => {
+            setQuery((e.currentTarget as HTMLInputElement).value);
+            // При смене запроса снова показываем первые 10 предметов.
+            setVisibleCount(PAGE_SIZE);
+          }}
           placeholder={block ? `Поиск в разделе «${block.title}»…` : 'Поиск по всему Кодексу: Некрос Прайм, Braton Prime, Зазубрины, Axi A1…'}
           aria-label={block ? `Поиск в разделе «${block.title}»` : 'Поиск по Кодексу'}
           autoComplete="off"
           spellcheck={false}
         />
         {query ? (
-          <button class="icon-btn" type="button" aria-label="Очистить поиск" onClick={() => setQuery('')}>
+          <button
+            class="icon-btn"
+            type="button"
+            aria-label="Очистить поиск"
+            onClick={() => {
+              setQuery('');
+              setVisibleCount(PAGE_SIZE);
+            }}
+          >
             <Icon name="close" size={18} />
           </button>
         ) : null}
@@ -387,7 +450,8 @@ export function CodexView({ onOpenMarket }: Props) {
             <ul class="result-list codex-results">
               {visibleItems.map((item) => (
                 <li key={item.id}>
-                  <button type="button" class="result-item" onClick={() => void openItem(item)}>
+                  <button type="button" class="result-item codex-result-item" onClick={() => void openItem(item)}>
+                    <CodexThumb item={item} />
                     <span class="result-main">
                       <span class="result-name">{itemLabel(item)}</span>
                       {item.names.ru && item.name !== item.names.ru ? <span class="result-latin">{item.name}</span> : null}
@@ -436,8 +500,8 @@ export function CodexView({ onOpenMarket }: Props) {
           error={detailError}
           onClose={closeModal}
           onOpenItem={handleLinkedItem}
-          onBack={backItem ? handleBack : undefined}
-          backLabel={backItem ? itemLabel(backItem) : undefined}
+          onBack={backEntry ? handleBack : undefined}
+          backLabel={backEntry ? itemLabel(backEntry.item) : undefined}
           onOpenMarket={(seed) => {
             setSelected(null);
             setBackStack([]);

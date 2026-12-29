@@ -1,34 +1,56 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BuildResult } from '../lib/calc/engine';
-import { arcanesToMap, computeBuild, modsToMap, summarizeEffects } from '../lib/calc/engine';
+import { arcanesToMap, computeBuild, modsToMap } from '../lib/calc/engine';
 import { arcanesForWeapon, modsForWeapon, SLOT_LABELS, SLOT_ORDER } from '../lib/calc/compat';
 import { ARMOR_PRESETS, FACTIONS, enemyDamageReduction } from '../lib/calc/factions';
+import type { CapacityResult } from '../lib/calc/capacity';
+import { analyzeCapacity, MOD_SLOT_COUNT } from '../lib/calc/capacity';
+import type { ModSlots } from '../lib/calc/layout';
+import {
+  buildSlots,
+  emptySlots,
+  placeModInSlot,
+  pruneSlots,
+  removeSlot,
+  slotIds,
+  slotsFromIds,
+  withSlots,
+} from '../lib/calc/layout';
 import { loadCalculator } from '../lib/data';
 import { fmtInt, fmtNum, fmtPercent } from '../lib/format';
 import { elementLabel, typeLabel } from '../lib/labels';
+import { imageFallbackUrl } from '../lib/images';
 import { normalizeText } from '../lib/search';
 import type { BuildState, CalcArcane, CalcMod, CalcWeapon, CalculatorData, TargetState } from '../lib/types';
 import { Icon } from './Icon';
+import { CapacityPanel, FormaIcon, ModPicker, ModSlotGrid, PolarityIcon } from './ModSlots';
 
-const MAX_MODS = 8;
 const SAMPLE_WEAPON = 'Braton Prime';
 const SAMPLE_MODS = ['Serration', 'Split Chamber', 'Point Strike', 'Vital Sense', 'Infected Clip', 'Cryo Rounds'];
 const VIEW_SUB = 'Основное и вторичное оружие, ближний бой: прямой урон, криты, стихии, броня и фракции';
+const MODS_HINT =
+  'Нажмите на слот, чтобы выбрать или заменить мод. Моды можно перетаскивать между слотами; на телефоне занятый мод перемещается через список слота.';
 
 type Slot = CalcWeapon['slot'];
 type SlotFilter = 'all' | Slot;
 
 function emptyBuild(): BuildState {
-  return { modIds: [], arcaneId: null, arcaneStacks: 0, condStacks: {}, statusCount: 0 };
+  return {
+    modIds: [],
+    modSlots: emptySlots(),
+    arcaneId: null,
+    arcaneStacks: 0,
+    condStacks: {},
+    statusCount: 0,
+  };
 }
 
 function cloneBuild(build: BuildState): BuildState {
   return {
+    ...build,
     modIds: [...build.modIds],
-    arcaneId: build.arcaneId,
-    arcaneStacks: build.arcaneStacks,
+    modSlots: [...buildSlots(build)],
     condStacks: { ...build.condStacks },
-    statusCount: build.statusCount,
   };
 }
 
@@ -36,35 +58,44 @@ function sampleBuild(calc: CalculatorData, weapon: CalcWeapon): BuildState {
   const allowed = new Set(modsForWeapon(calc.mods, weapon).map((m) => m.id));
   const modIds = SAMPLE_MODS.map((name) => calc.mods.find((m) => m.name === name)?.id)
     .filter((id): id is string => Boolean(id && allowed.has(id)))
-    .slice(0, MAX_MODS);
+    .slice(0, MOD_SLOT_COUNT);
   const arcanes = arcanesForWeapon(calc.arcanes, weapon);
   const arcane = arcanes.find((a) => a.name === 'Primary Merciless') || arcanes[0];
-  return {
-    modIds,
+  const base: BuildState = {
+    modIds: [],
     arcaneId: arcane?.id || null,
     arcaneStacks: 0,
     condStacks: {},
     statusCount: 0,
   };
+  // Пример раскладки: моды по порядку занимают первые слоты; дальше их можно двигать.
+  return withSlots(base, slotsFromIds(modIds));
 }
 
-/** Убирает из билда моды и аркан, несовместимые с выбранным оружием. */
+/** Убирает из билда моды и аркан, несовместимые с выбранным оружием, сохраняя позиции слотов. */
 function pruneBuild(build: BuildState, weapon: CalcWeapon, calc: CalculatorData): BuildState {
   const allowedMods = new Set(modsForWeapon(calc.mods, weapon).map((m) => m.id));
   const allowedArcanes = new Set(arcanesForWeapon(calc.arcanes, weapon).map((a) => a.id));
-  const modIds = build.modIds.filter((id) => allowedMods.has(id));
+  const modSlots = pruneSlots(buildSlots(build), allowedMods);
+  const modIds = slotIds(modSlots);
   const condStacks: Record<string, number> = {};
   for (const id of modIds) {
     if (build.condStacks[id] != null) condStacks[id] = build.condStacks[id];
   }
   const arcaneId = build.arcaneId && allowedArcanes.has(build.arcaneId) ? build.arcaneId : null;
   return {
+    ...build,
     modIds,
+    modSlots,
     arcaneId,
     arcaneStacks: arcaneId ? build.arcaneStacks : 0,
     condStacks,
-    statusCount: build.statusCount,
   };
+}
+
+/** Моды раскладки для расчёта вместимости (null — пустой слот). */
+function modsForSlots(slots: ModSlots, modsById: Map<string, CalcMod>): (CalcMod | null)[] {
+  return slots.map((id) => (id ? modsById.get(id) ?? null : null));
 }
 
 function dps(value: number): string {
@@ -80,111 +111,58 @@ function fmtDelta(current: number, base: number): { text: string; tone: 'good' |
   return { text: `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`, tone: pct > 0 ? 'good' : 'bad' };
 }
 
-function EffectChips({ mod, isMelee }: { mod: CalcMod; isMelee: boolean }) {
-  const summary = summarizeEffects(mod.effects, isMelee);
+function signedDiff(diff: number): string {
+  if (diff === 0) return '= 0';
+  return `${diff > 0 ? '+' : '−'}${Math.abs(diff)}`;
+}
+
+/**
+ * Фон карточки билда: арт выбранного оружия (weapon.image) с мягкой маской.
+ * Слой абсолютный, pointer-events: none, контент карточки выше по z-index.
+ * Если картинки нет или она не загрузилась — крупная буква названия оружия.
+ */
+function WeaponBackdrop({ weapon }: { weapon: CalcWeapon }) {
+  const [stage, setStage] = useState(0);
+  useEffect(() => {
+    setStage(0);
+  }, [weapon.id]);
+  const initial = (weapon.nameRu || weapon.name || '?').trim().charAt(0).toUpperCase() || '?';
+  const fallbackSrc = imageFallbackUrl(weapon.image);
+  const src = stage === 0 ? weapon.image : stage === 1 ? fallbackSrc : null;
+  const showImage = Boolean(src);
   return (
-    <span class="mod-effect-summary">
-      {summary || '—'}
-      {mod.conditional ? <span class="chip chip-cond">условный</span> : null}
-    </span>
+    <div class={`build-art ${showImage ? '' : 'is-fallback'}`} aria-hidden="true">
+      {showImage ? (
+        <img
+          src={src as string}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setStage((value) => value + 1)}
+        />
+      ) : (
+        <span class="build-art-letter">{initial}</span>
+      )}
+    </div>
   );
 }
 
-function ModPicker({
-  buildKey,
-  build,
-  mods,
-  weaponName,
-  isMelee,
-  onAdd,
-  onClose,
-}: {
-  buildKey: 'A' | 'B';
+interface BuildCardProps {
+  label: 'A' | 'B';
   build: BuildState;
-  mods: CalcMod[];
-  weaponName: string;
-  isMelee: boolean;
-  onAdd: (modId: string) => void;
-  onClose: () => void;
-}) {
-  const [query, setQuery] = useState('');
-  const selected = useMemo(() => new Set(build.modIds), [build.modIds]);
-  const full = build.modIds.length >= MAX_MODS;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
-
-  const list = useMemo(() => {
-    const q = normalizeText(query);
-    return mods
-      .filter((m) => !selected.has(m.id))
-      .filter((m) => {
-        if (!q) return true;
-        const hay = normalizeText(`${m.nameRu} ${m.name}`);
-        return q.split(' ').every((t) => hay.includes(t));
-      })
-      .sort((a, b) => a.nameRu.localeCompare(b.nameRu, 'ru'));
-  }, [mods, query, selected]);
-
-  return (
-    <div class="modal-backdrop" role="presentation" onClick={onClose}>
-      <div class="modal modal-picker" role="dialog" aria-modal="true" aria-label={`Добавить мод в билд ${buildKey}`} onClick={(e) => e.stopPropagation()}>
-        <div class="modal-head">
-          <div class="modal-heading">
-            <h2>Добавить мод · билд {buildKey}</h2>
-            <div class="muted small">
-              Слотов: {build.modIds.length}/{MAX_MODS}. Моды — максимального ранга; показаны совместимые с «{weaponName}».
-            </div>
-          </div>
-          <button class="icon-btn" type="button" onClick={onClose} aria-label="Закрыть"><Icon name="close" size={20} /></button>
-        </div>
-        <div class="modal-body">
-          <div class="search-box compact">
-            <Icon name="search" size={18} />
-            <input
-              type="search"
-              value={query}
-              onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
-              placeholder="Поиск мода на русском или английском…"
-              aria-label="Поиск мода"
-              autoComplete="off"
-            />
-          </div>
-          {full ? (
-            <div class="notice notice-warn"><Icon name="warning" size={14} /><span>В билде уже {MAX_MODS} модов. Убери один, чтобы добавить другой.</span></div>
-          ) : null}
-          {list.length === 0 ? (
-            <p class="muted">Ничего не найдено.</p>
-          ) : (
-            <ul class="picker-list">
-              {list.map((mod) => (
-                <li key={mod.id}>
-                  <button type="button" class="picker-item" disabled={full} onClick={() => onAdd(mod.id)}>
-                    <span class="picker-main">
-                      <span class="result-name">{mod.nameRu}</span>
-                      <span class="result-latin">{mod.name}</span>
-                      <EffectChips mod={mod} isMelee={isMelee} />
-                    </span>
-                    <span class="picker-add"><Icon name="plus" size={16} /> Добавить</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  result: BuildResult | null;
+  target: TargetState;
+  weapon: CalcWeapon;
+  modsById: Map<string, CalcMod>;
+  arcanesById: Map<string, CalcArcane>;
+  availableArcanes: CalcArcane[];
+  capacity: CapacityResult;
+  onChange: (next: BuildState) => void;
+  onSlotsChange: (nextSlots: ModSlots) => void;
+  onOpenSlot: (index: number) => void;
+  onCopy: () => void;
+  onClear: () => void;
 }
 
 function BuildCard({
@@ -196,26 +174,21 @@ function BuildCard({
   modsById,
   arcanesById,
   availableArcanes,
+  capacity,
   onChange,
-  onPicker,
+  onSlotsChange,
+  onOpenSlot,
   onCopy,
   onClear,
-}: {
-  label: 'A' | 'B';
-  build: BuildState;
-  result: BuildResult | null;
-  target: TargetState;
-  weapon: CalcWeapon;
-  modsById: Map<string, CalcMod>;
-  arcanesById: Map<string, CalcArcane>;
-  availableArcanes: CalcArcane[];
-  onChange: (next: BuildState) => void;
-  onPicker: () => void;
-  onCopy: () => void;
-  onClear: () => void;
-}) {
+}: BuildCardProps) {
   const arcane = build.arcaneId ? arcanesById.get(build.arcaneId) || null : null;
+  const slots = buildSlots(build);
   const selectedMods = build.modIds.map((id) => modsById.get(id)).filter((m): m is CalcMod => Boolean(m));
+  const conditionalMods = selectedMods.filter((mod) => mod.conditional != null);
+  const statusMods = conditionalMods.filter(
+    (mod) => mod.conditional?.kind === 'damagePerStatusStack' || mod.conditional?.kind === 'damagePerStatus',
+  );
+  const maxStatuses = statusMods.reduce((max, mod) => Math.max(max, mod.conditional?.maxStatuses ?? 5), 5);
   const isMelee = weapon.slot === 'melee';
   const speedLabel = isMelee ? 'Скорость атаки' : 'Скорострельность';
   const hitLabel = isMelee ? 'удар' : 'выстрел';
@@ -224,27 +197,29 @@ function BuildCard({
   const setCond = (modId: string, stacks: number) => {
     onChange({ ...build, condStacks: { ...build.condStacks, [modId]: stacks } });
   };
-  const removeMod = (modId: string) => {
-    const condStacks = { ...build.condStacks };
-    delete condStacks[modId];
-    onChange({ ...build, modIds: build.modIds.filter((id) => id !== modId), condStacks });
+  const setStatusCount = (value: number) => {
+    onChange({ ...build, statusCount: value });
   };
 
   return (
     <section class={`build-card build-${label.toLowerCase()}`}>
+      <WeaponBackdrop weapon={weapon} />
       <div class="build-head">
         <div class="build-title">
           <span class={`build-letter letter-${label.toLowerCase()}`}>{label}</span>
           <div>
             <h2>Билд {label}</h2>
-            <span class="muted small">Моды: {build.modIds.length}/{MAX_MODS}</span>
+            <span class="muted small build-weapon-name">
+              {weapon.nameRu}
+              {weapon.nameRu !== weapon.name ? ` (${weapon.name})` : ''}
+            </span>
           </div>
         </div>
         <div class="build-head-actions">
-          <button type="button" class="btn btn-ghost btn-small" onClick={onCopy} title={`Скопировать билд ${label} в другой`}>
+          <button type="button" class="btn btn-ghost btn-small" onClick={onCopy} title={`Скопировать раскладку и настройки билда ${label} в другой`}>
             <Icon name="copy" size={14} /> В {label === 'A' ? 'B' : 'A'}
           </button>
-          <button type="button" class="btn btn-ghost btn-small" onClick={onClear} title="Очистить билд">
+          <button type="button" class="btn btn-ghost btn-small" onClick={onClear} title="Очистить все 8 слотов модов (аркан сохраняется)">
             <Icon name="trash" size={14} /> Очистить
           </button>
         </div>
@@ -265,66 +240,94 @@ function BuildCard({
         </div>
       ) : null}
 
-      <div class="build-section">
+      <div class="build-section build-mods-section">
         <div class="build-section-head">
           <h3>Моды</h3>
-          <button type="button" class="btn btn-primary btn-small" onClick={onPicker} disabled={build.modIds.length >= MAX_MODS}>
-            <Icon name="plus" size={14} /> Добавить мод
-          </button>
+          <span class="mod-slots-count" title="Занято слотов из 8">
+            {build.modIds.length} / {MOD_SLOT_COUNT}
+          </span>
         </div>
-        {selectedMods.length === 0 ? (
-          <p class="muted small">Модов пока нет. Добавь моды, чтобы увидеть расчёт.</p>
-        ) : (
-          <ul class="selected-mod-list">
-            {selectedMods.map((mod) => (
-              <li key={mod.id} class="selected-mod">
-                <div class="selected-mod-top">
-                  <div>
-                    <div class="selected-mod-name">{mod.nameRu}</div>
-                    <div class="muted small">{mod.name} · {mod.drain ?? '—'} ед. · {summarizeEffects(mod.effects, isMelee) || '—'}</div>
-                  </div>
-                  <button type="button" class="icon-btn small" aria-label={`Убрать ${mod.nameRu}`} onClick={() => removeMod(mod.id)}>
-                    <Icon name="close" size={15} />
-                  </button>
-                </div>
-                {mod.conditional ? (
-                  <div class="cond-box">
-                    <div class="cond-label">{mod.conditional.label}</div>
-                    <div class="cond-controls">
-                      {mod.conditional.kind !== 'damagePerStatus' ? (
-                        <label>
-                          <span>Стаки: <b>{build.condStacks[mod.id] ?? 0}</b> / {mod.conditional.maxStacks}</span>
-                          <input
-                            type="range"
-                            min={0}
-                            max={mod.conditional.maxStacks}
-                            step={1}
-                            value={build.condStacks[mod.id] ?? 0}
-                            onInput={(e) => setCond(mod.id, Number((e.currentTarget as HTMLInputElement).value))}
-                          />
-                        </label>
-                      ) : null}
-                      {mod.conditional.kind === 'damagePerStatusStack' || mod.conditional.kind === 'damagePerStatus' ? (
-                        <label>
-                          <span>Типов статусов на цели: <b>{build.statusCount}</b> / {mod.conditional.maxStatuses ?? 5}</span>
-                          <input
-                            type="range"
-                            min={0}
-                            max={mod.conditional.maxStatuses ?? 5}
-                            step={1}
-                            value={build.statusCount}
-                            onInput={(e) => onChange({ ...build, statusCount: Number((e.currentTarget as HTMLInputElement).value) })}
-                          />
-                        </label>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
+        <CapacityPanel capacity={capacity} />
+        <ModSlotGrid
+          slots={slots}
+          modsById={modsById}
+          capacity={capacity}
+          onOpenSlot={onOpenSlot}
+          onSlotsChange={onSlotsChange}
+        />
+        <div class="mod-legend" aria-hidden="true">
+          <span class="mod-legend-item"><span class="pol-chip slot-pol"><PolarityIcon polarity="madurai" size={10} /></span> полярность слота</span>
+          <span class="mod-legend-item"><span class="pol-chip mod-pol"><PolarityIcon polarity="madurai" size={10} /></span> полярность мода</span>
+          <span class="mod-legend-item"><span class="mod-legend-drain">14</span> дренаж</span>
+          <span class="mod-legend-item"><span class="mod-legend-forma"><FormaIcon size={10} /> Forma</span> поляризация</span>
+          <span class="mod-legend-item"><span class="mod-legend-good">−50%</span> совпадение</span>
+          <span class="mod-legend-item"><span class="mod-legend-bad">+25%</span> несовпадение</span>
+        </div>
+        <p class="mod-grid-hint muted small">{MODS_HINT}</p>
       </div>
+
+      {conditionalMods.length > 0 ? (
+        <div class="build-section build-conditions">
+          <div class="build-section-head">
+            <h3>Условия модов</h3>
+            <span class="muted small">стаки и типы статусов</span>
+          </div>
+          <div class="cond-list">
+            {statusMods.length > 0 ? (
+              <div class="cond-card">
+                <div class="cond-card-head">
+                  <span class="cond-mod-name">Типы статусов на цели</span>
+                  <span class="cond-shared-tag">общий параметр</span>
+                </div>
+                <div class="cond-label">Сколько разных типов статусов на цели учитывать в условных модах.</div>
+                <div class="cond-controls">
+                  <label>
+                    <span>Типов статусов: <b>{build.statusCount}</b> / {maxStatuses}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={maxStatuses}
+                      step={1}
+                      value={Math.min(build.statusCount, maxStatuses)}
+                      aria-label="Число типов статусов на цели"
+                      onInput={(e) => setStatusCount(Number((e.currentTarget as HTMLInputElement).value))}
+                    />
+                  </label>
+                </div>
+              </div>
+            ) : null}
+            {conditionalMods.map((mod) => {
+              const cond = mod.conditional;
+              if (!cond) return null;
+              return (
+                <div class="cond-card" key={mod.id}>
+                  <div class="cond-card-head">
+                    <span class="cond-mod-name">{mod.nameRu}</span>
+                    <span class="chip chip-cond">условный</span>
+                  </div>
+                  <div class="cond-label">{cond.label}</div>
+                  {cond.kind !== 'damagePerStatus' ? (
+                    <div class="cond-controls">
+                      <label>
+                        <span>Стаки: <b>{build.condStacks[mod.id] ?? 0}</b> / {cond.maxStacks}</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={cond.maxStacks}
+                          step={1}
+                          value={Math.min(build.condStacks[mod.id] ?? 0, cond.maxStacks)}
+                          aria-label={`Стаки мода ${mod.nameRu}`}
+                          onInput={(e) => setCond(mod.id, Number((e.currentTarget as HTMLInputElement).value))}
+                        />
+                      </label>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <div class="build-section">
         <div class="build-section-head">
@@ -347,7 +350,11 @@ function BuildCard({
               ))}
             </select>
             {arcane ? (
-              <div class="cond-box">
+              <div class="cond-card">
+                <div class="cond-card-head">
+                  <span class="cond-mod-name">{arcane.nameRu}</span>
+                  <span class="cond-arcane-tag">аркан</span>
+                </div>
                 <div class="cond-label">{arcane.conditional.label}</div>
                 <div class="cond-controls">
                   <label>
@@ -358,6 +365,7 @@ function BuildCard({
                       max={arcane.conditional.maxStacks}
                       step={1}
                       value={build.arcaneStacks}
+                      aria-label={`Стаки аркана ${arcane.nameRu}`}
                       onInput={(e) => onChange({ ...build, arcaneStacks: Number((e.currentTarget as HTMLInputElement).value) })}
                     />
                   </label>
@@ -405,18 +413,61 @@ function BuildCard({
   );
 }
 
-function CompareTable({ a, b, isMelee }: { a: BuildResult; b: BuildResult; isMelee: boolean }) {
+interface CompareRow {
+  label: string;
+  valueA: string;
+  valueB: string;
+  rawA: number;
+  rawB: number;
+  /** Явная дельта вместо процентного сравнения rawB к rawA. */
+  delta?: { text: string; tone: 'good' | 'bad' | 'neutral' };
+}
+
+function CompareTable({
+  a,
+  b,
+  isMelee,
+  capacityA,
+  capacityB,
+}: {
+  a: BuildResult;
+  b: BuildResult;
+  isMelee: boolean;
+  capacityA: CapacityResult;
+  capacityB: CapacityResult;
+}) {
   const hitLabel = isMelee ? 'удар' : 'выстрел';
-  const rows: { label: string; valueA: string; valueB: string; rawA: number; rawB: number; delta?: boolean }[] = [
-    { label: 'Устойчивый DPS', valueA: dps(a.sustainedDps), valueB: dps(b.sustainedDps), rawA: a.sustainedDps, rawB: b.sustainedDps, delta: true },
-    { label: isMelee ? 'Мгновенный DPS' : 'Залповый DPS', valueA: dps(a.burstDps), valueB: dps(b.burstDps), rawA: a.burstDps, rawB: b.burstDps, delta: true },
-    { label: `Средний урон за ${hitLabel}`, valueA: fmtNum(a.avgShot, 1), valueB: fmtNum(b.avgShot, 1), rawA: a.avgShot, rawB: b.avgShot, delta: true },
-    { label: `Урон за ${hitLabel} до защиты`, valueA: fmtNum(a.rawAvgShot, 1), valueB: fmtNum(b.rawAvgShot, 1), rawA: a.rawAvgShot, rawB: b.rawAvgShot, delta: true },
+  const formaDelta = capacityB.formaCount - capacityA.formaCount;
+  const formaTone: 'good' | 'bad' | 'neutral' = formaDelta === 0 ? 'neutral' : formaDelta < 0 ? 'good' : 'bad';
+  const drainDelta = capacityB.finalTotal - capacityA.finalTotal;
+  const capLabel = (cap: CapacityResult) =>
+    `${fmtNum(cap.finalTotal, 0)} / ${fmtNum(cap.capacity, 0)}${cap.fits ? '' : ' ⚠'}`;
+  const rows: CompareRow[] = [
+    { label: 'Устойчивый DPS', valueA: dps(a.sustainedDps), valueB: dps(b.sustainedDps), rawA: a.sustainedDps, rawB: b.sustainedDps },
+    { label: isMelee ? 'Мгновенный DPS' : 'Залповый DPS', valueA: dps(a.burstDps), valueB: dps(b.burstDps), rawA: a.burstDps, rawB: b.burstDps },
+    { label: `Средний урон за ${hitLabel}`, valueA: fmtNum(a.avgShot, 1), valueB: fmtNum(b.avgShot, 1), rawA: a.avgShot, rawB: b.avgShot },
+    { label: `Урон за ${hitLabel} до защиты`, valueA: fmtNum(a.rawAvgShot, 1), valueB: fmtNum(b.rawAvgShot, 1), rawA: a.rawAvgShot, rawB: b.rawAvgShot },
     { label: 'Шанс крита', valueA: fmtPercent(a.critChance * 100, 1), valueB: fmtPercent(b.critChance * 100, 1), rawA: a.critChance, rawB: b.critChance },
-    { label: 'Множитель крита', valueA: `×${fmtNum(a.critMult, 2)}`, valueB: `×${fmtNum(b.critMult, 2)}`, rawA: a.critMult, rawB: b.critMult, delta: true },
-    ...(isMelee ? [] : [{ label: 'Мультишот', valueA: fmtNum(a.multishot, 2), valueB: fmtNum(b.multishot, 2), rawA: a.multishot, rawB: b.multishot, delta: true }]),
-    { label: isMelee ? 'Скорость атаки' : 'Скорострельность', valueA: `${fmtNum(a.fireRate, 2)} /с`, valueB: `${fmtNum(b.fireRate, 2)} /с`, rawA: a.fireRate, rawB: b.fireRate, delta: true },
+    { label: 'Множитель крита', valueA: `×${fmtNum(a.critMult, 2)}`, valueB: `×${fmtNum(b.critMult, 2)}`, rawA: a.critMult, rawB: b.critMult },
+    ...(isMelee ? [] : [{ label: 'Мультишот', valueA: fmtNum(a.multishot, 2), valueB: fmtNum(b.multishot, 2), rawA: a.multishot, rawB: b.multishot }]),
+    { label: isMelee ? 'Скорость атаки' : 'Скорострельность', valueA: `${fmtNum(a.fireRate, 2)} /с`, valueB: `${fmtNum(b.fireRate, 2)} /с`, rawA: a.fireRate, rawB: b.fireRate },
     { label: 'Бонус урона (моды/арканы)', valueA: fmtPercent(a.damageBonus * 100, 1), valueB: fmtPercent(b.damageBonus * 100, 1), rawA: a.damageBonus, rawB: b.damageBonus },
+    {
+      label: 'Forma (минимум)',
+      valueA: fmtNum(capacityA.formaCount, 0),
+      valueB: fmtNum(capacityB.formaCount, 0),
+      rawA: capacityA.formaCount,
+      rawB: capacityB.formaCount,
+      delta: { text: signedDiff(formaDelta), tone: formaTone },
+    },
+    {
+      label: 'Дренаж / вместимость',
+      valueA: capLabel(capacityA),
+      valueB: capLabel(capacityB),
+      rawA: capacityA.finalTotal,
+      rawB: capacityB.finalTotal,
+      delta: { text: signedDiff(drainDelta), tone: 'neutral' },
+    },
   ];
   return (
     <div class="compare-wrap">
@@ -431,7 +482,7 @@ function CompareTable({ a, b, isMelee }: { a: BuildResult; b: BuildResult; isMel
         </thead>
         <tbody>
           {rows.map((row) => {
-            const d = fmtDelta(row.rawB, row.rawA);
+            const d = row.delta ?? fmtDelta(row.rawB, row.rawA);
             return (
               <tr key={row.label}>
                 <td>{row.label}</td>
@@ -443,6 +494,17 @@ function CompareTable({ a, b, isMelee }: { a: BuildResult; b: BuildResult; isMel
           })}
         </tbody>
       </table>
+      {!capacityA.fits || !capacityB.fits ? (
+        <p class="muted small compare-warn">
+          <Icon name="warning" size={14} />{' '}
+          {!capacityA.fits && !capacityB.fits
+            ? 'Оба билда не помещаются в доступную вместимость'
+            : !capacityA.fits
+              ? 'Билд A не помещается в доступную вместимость'
+              : 'Билд B не помещается в доступную вместимость'}
+          {' '}— Forma и катализатор учтены. DPS всё равно посчитан по всем выбранным модам.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -633,7 +695,8 @@ export function CalculatorView() {
   const [faction, setFaction] = useState('grineer');
   const [armor, setArmor] = useState(500);
   const [builds, setBuilds] = useState<{ A: BuildState; B: BuildState } | null>(null);
-  const [picker, setPicker] = useState<'A' | 'B' | null>(null);
+  const [picker, setPicker] = useState<{ key: 'A' | 'B'; slot: number } | null>(null);
+  const [catalyst, setCatalyst] = useState(true);
 
   const load = async () => {
     setLoading(true);
@@ -693,23 +756,68 @@ export function CalculatorView() {
     [calc, weapon, builds, modsById, arcanesById, target],
   );
 
+  // Вместимость и минимальный план Forma пересчитываются мгновенно при любой
+  // перестановке/замене: полярности берутся из позиций слотов оружия.
+  const capacityA = useMemo(
+    () =>
+      weapon && builds
+        ? analyzeCapacity(modsForSlots(buildSlots(builds.A), modsById), weapon.polarities ?? [], { catalyst })
+        : null,
+    [weapon, builds, modsById, catalyst],
+  );
+  const capacityB = useMemo(
+    () =>
+      weapon && builds
+        ? analyzeCapacity(modsForSlots(buildSlots(builds.B), modsById), weapon.polarities ?? [], { catalyst })
+        : null,
+    [weapon, builds, modsById, catalyst],
+  );
+
   const updateBuild = (key: 'A' | 'B', next: BuildState) => {
     setBuilds((prev) => (prev ? { ...prev, [key]: next } : prev));
   };
+
+  /** Любое изменение слотов: раскладка нормализуется, modIds синхронизируется, лишние стаки условий удаляются. */
+  const updateSlots = (key: 'A' | 'B', nextSlots: ModSlots) => {
+    setBuilds((prev) => {
+      if (!prev) return prev;
+      const build = prev[key];
+      const ids = new Set(slotIds(nextSlots));
+      const condStacks: Record<string, number> = {};
+      for (const [id, value] of Object.entries(build.condStacks)) {
+        if (ids.has(id)) condStacks[id] = value;
+      }
+      return { ...prev, [key]: withSlots({ ...build, condStacks }, nextSlots) };
+    });
+  };
+
   const copyBuild = (from: 'A' | 'B') => {
     const to = from === 'A' ? 'B' : 'A';
     setBuilds((prev) => (prev ? { ...prev, [to]: cloneBuild(prev[from]) } : prev));
   };
+
+  /** «Очистить» убирает модули из всех 8 слотов; выбранный аркан сохраняется. */
   const clearBuild = (key: 'A' | 'B') => {
-    setBuilds((prev) => (prev ? { ...prev, [key]: emptyBuild() } : prev));
-  };
-  const addMod = (key: 'A' | 'B', modId: string) => {
     setBuilds((prev) => {
       if (!prev) return prev;
-      const b = prev[key];
-      if (b.modIds.length >= MAX_MODS || b.modIds.includes(modId)) return prev;
-      return { ...prev, [key]: { ...b, modIds: [...b.modIds, modId] } };
+      const next = withSlots({ ...prev[key], condStacks: {}, statusCount: 0 }, emptySlots());
+      return { ...prev, [key]: next };
     });
+  };
+
+  const openSlot = (key: 'A' | 'B', index: number) => setPicker({ key, slot: index });
+
+  const pickMod = (modId: string) => {
+    if (!picker || !builds) return;
+    const slots = buildSlots(builds[picker.key]);
+    updateSlots(picker.key, placeModInSlot(slots, modId, picker.slot));
+    setPicker(null);
+  };
+
+  const removePickedSlot = () => {
+    if (!picker || !builds) return;
+    const slots = buildSlots(builds[picker.key]);
+    updateSlots(picker.key, removeSlot(slots, picker.slot));
     setPicker(null);
   };
 
@@ -756,6 +864,8 @@ export function CalculatorView() {
   const armorDr = enemyDamageReduction(armor);
   const unsupported = calc.unsupportedConditionalMods || [];
   const isMelee = weapon?.slot === 'melee';
+  const pickerState = picker && builds ? { key: picker.key, slot: picker.slot, slots: buildSlots(builds[picker.key]) } : null;
+  const pickerPolarity = pickerState && weapon ? weapon.polarities?.[pickerState.slot] ?? null : null;
 
   return (
     <div class="view">
@@ -848,45 +958,74 @@ export function CalculatorView() {
       </div>
 
       {weapon ? (
-        <div class="builds-grid">
-          <BuildCard
-            label="A"
-            build={builds.A}
-            result={resultA}
-            target={target}
-            weapon={weapon}
-            modsById={modsById}
-            arcanesById={arcanesById}
-            availableArcanes={availableArcanes}
-            onChange={(next) => updateBuild('A', next)}
-            onPicker={() => setPicker('A')}
-            onCopy={() => copyBuild('A')}
-            onClear={() => clearBuild('A')}
-          />
-          <BuildCard
-            label="B"
-            build={builds.B}
-            result={resultB}
-            target={target}
-            weapon={weapon}
-            modsById={modsById}
-            arcanesById={arcanesById}
-            availableArcanes={availableArcanes}
-            onChange={(next) => updateBuild('B', next)}
-            onPicker={() => setPicker('B')}
-            onCopy={() => copyBuild('B')}
-            onClear={() => clearBuild('B')}
-          />
-        </div>
+        <>
+          <div class="calc-catalyst">
+            <label
+              class="catalyst-toggle"
+              title="Орокин-катализатор удваивает вместимость модов: 30 → 60 на 30 ранге оружия"
+            >
+              <input
+                type="checkbox"
+                checked={catalyst}
+                onChange={(e) => setCatalyst((e.currentTarget as HTMLInputElement).checked)}
+              />
+              <span class="catalyst-switch" aria-hidden="true" />
+              <span class="catalyst-label">Орокин-катализатор</span>
+            </label>
+            <span class="catalyst-hint">
+              <Icon name="tip" size={14} />
+              <span>
+                Ранг оружия 30 · вместимость модов <b>{catalyst ? '60' : '30'} ед.</b>
+                {catalyst ? ' (30 × 2 с катализатором)' : ' (без катализатора; с ним — 60)'}. Моды — максимального ранга.
+              </span>
+            </span>
+          </div>
+
+          <div class="builds-grid">
+            <BuildCard
+              label="A"
+              build={builds.A}
+              result={resultA}
+              target={target}
+              weapon={weapon}
+              modsById={modsById}
+              arcanesById={arcanesById}
+              availableArcanes={availableArcanes}
+              capacity={capacityA as CapacityResult}
+              onChange={(next) => updateBuild('A', next)}
+              onSlotsChange={(next) => updateSlots('A', next)}
+              onOpenSlot={(index) => openSlot('A', index)}
+              onCopy={() => copyBuild('A')}
+              onClear={() => clearBuild('A')}
+            />
+            <BuildCard
+              label="B"
+              build={builds.B}
+              result={resultB}
+              target={target}
+              weapon={weapon}
+              modsById={modsById}
+              arcanesById={arcanesById}
+              availableArcanes={availableArcanes}
+              capacity={capacityB as CapacityResult}
+              onChange={(next) => updateBuild('B', next)}
+              onSlotsChange={(next) => updateSlots('B', next)}
+              onOpenSlot={(index) => openSlot('B', index)}
+              onCopy={() => copyBuild('B')}
+              onClear={() => clearBuild('B')}
+            />
+          </div>
+        </>
       ) : null}
 
-      {resultA && resultB && weapon ? (
+      {resultA && resultB && weapon && capacityA && capacityB ? (
         <section class="section">
           <div class="section-head"><div class="section-title-wrap"><div><h2>Сравнение</h2><p class="section-sub">B относительно A · {FACTIONS.find((f) => f.id === faction)?.label} · броня {fmtInt(armor)} (DR {fmtPercent(armorDr * 100, 1)})</p></div></div></div>
-          <CompareTable a={resultA} b={resultB} isMelee={isMelee} />
+          <CompareTable a={resultA} b={resultB} isMelee={isMelee} capacityA={capacityA} capacityB={capacityB} />
           <p class="muted small">
             «Устойчивый DPS» учитывает перезарядку: залповый DPS × время стрельбы / (время стрельбы + перезарядка).
             Для ближнего боя перезарядки нет — устойчивый DPS совпадает с залповым. Крит — средний ожидаемый множитель 1 + шанс × (множитель − 1).
+            «Forma (минимум)» — минимальное число поляризаций, чтобы раскладка поместилась в вместимость; «Дренаж / вместимость» — суммарный дренаж после этих Forma.
           </p>
         </section>
       ) : null}
@@ -896,20 +1035,30 @@ export function CalculatorView() {
         <ul>
           {calc.limits.map((limit, i) => <li key={i}>{limit}</li>)}
         </ul>
-          <p class="muted small">
-            Условные моды, не вошедшие в v1 ({unsupported.length}): {unsupported.slice(0, 24).join(', ')}{unsupported.length > 24 ? '…' : ''}.
-            Базовые данные: WFCD/warframe-items (моды и оружие), формулы — Damage 3.0 (вики, версия 36+); сформировано {new Date(calc.generatedAt).toLocaleDateString('ru-RU')}.
-          </p>
-        </details>
+        <p class="muted small">
+          Вместимость и Forma: мод в слоте с совпадающей полярностью — ceil(дренаж / 2); в слоте с другой полярностью — дренаж + round(дренаж × 0.25);
+          в пустом слоте или у мода без полярности — полный дренаж. Вместимость на 30 ранге: 30 ед. без катализатора и 60 ед. с Орокин-катализатором.
+          Одна Forma поляризует один слот под полярность стоящего в нём мода; минимальное число поляризаций подбирается автоматически по наибольшей экономии.
+          Учитываются только 8 основных слотов: Эксилус-слот, Умбра-Forma и смена полярности вручную не моделируются.
+        </p>
+        <p class="muted small">
+          Условные моды, не вошедшие в v1 ({unsupported.length}): {unsupported.slice(0, 24).join(', ')}{unsupported.length > 24 ? '…' : ''}.
+          Базовые данные: WFCD/warframe-items (моды и оружие), формулы — Damage 3.0 (вики, версия 36+); сформировано {new Date(calc.generatedAt).toLocaleDateString('ru-RU')}.
+        </p>
+      </details>
 
-      {picker && weapon ? (
+      {pickerState && weapon ? (
         <ModPicker
-          buildKey={picker}
-          build={builds[picker]}
+          buildKey={pickerState.key}
+          slotIndex={pickerState.slot}
+          slots={pickerState.slots}
+          slotPolarity={pickerPolarity}
           mods={availableMods}
+          modsById={modsById}
           weaponName={weapon.nameRu}
           isMelee={isMelee}
-          onAdd={(modId) => addMod(picker, modId)}
+          onPlace={pickMod}
+          onRemove={removePickedSlot}
           onClose={() => setPicker(null)}
         />
       ) : null}

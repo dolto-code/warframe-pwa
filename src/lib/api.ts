@@ -32,9 +32,13 @@ export interface Fissure {
 }
 
 export interface AlertReward {
-  countedItems?: { type?: string; count?: number }[];
+  countedItems?: { type?: string; count?: number; uniqueName?: string }[];
   credits?: number;
   items?: string[];
+  /** Worldstate иногда отдаёт ссылку на превью награды; используем только как подсказку. */
+  thumbnail?: string;
+  /** Цвет награды в ARGB-виде (как отдаёт API). */
+  color?: number;
 }
 
 export interface Alert {
@@ -42,6 +46,7 @@ export interface Alert {
   activation?: string;
   expiry?: string;
   tag?: string;
+  rewardTypes?: string[];
   mission?: {
     description?: string;
     node?: string;
@@ -50,6 +55,9 @@ export interface Alert {
     reward?: AlertReward;
     minEnemyLevel?: number;
     maxEnemyLevel?: number;
+    maxWaveNum?: number;
+    nightmare?: boolean;
+    levelOverride?: string;
   };
 }
 
@@ -75,7 +83,7 @@ export interface ArchonHunt {
   activation?: string;
   expiry?: string;
   rewardPool?: string;
-  missions?: { node?: string; type?: string }[];
+  missions?: { node?: string; type?: string; nightmare?: boolean }[];
   variants?: SortieVariant[];
   boss?: string;
   faction?: string;
@@ -87,7 +95,7 @@ export interface VoidTrader {
   expiry?: string;
   character?: string;
   location?: string;
-  inventory?: { item?: string; ducats?: number; credits?: number }[];
+  inventory?: { item?: string; ducats?: number; credits?: number; uniqueName?: string }[];
   active?: boolean;
 }
 
@@ -123,6 +131,7 @@ export interface DailyDeal {
   activation?: string;
   expiry?: string;
   item?: string;
+  uniqueName?: string;
   originalPrice?: number;
   salePrice?: number;
   total?: number;
@@ -138,6 +147,8 @@ export interface Arbitration {
   type?: string;
   enemy?: string;
   expired?: boolean;
+  archwing?: boolean;
+  sharkwing?: boolean;
 }
 
 export interface EventItem {
@@ -148,6 +159,16 @@ export interface EventItem {
   activation?: string;
   type?: string;
   faction?: string;
+  /** В разных версиях worldstate события отдают награды по-разному. */
+  reward?: AlertReward;
+  rewards?: AlertReward[];
+  rewardTypes?: string[];
+  thumbnail?: string;
+  imageName?: string;
+  health?: number;
+  maxHealth?: number;
+  progress?: number;
+  tag?: string;
 }
 
 export interface ActivitiesData {

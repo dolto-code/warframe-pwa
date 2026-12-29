@@ -7,6 +7,8 @@ export interface SearchIndexItem {
   name: string;
   cat: string;
   type: string;
+  /** Изображение предмета (WFCD CDN), для карточек и списков Кодекса. */
+  image?: string | null;
   names: Partial<Record<LocaleCode, string>>;
 }
 
@@ -275,6 +277,9 @@ export interface CalcWeapon {
   name: string;
   nameRu: string;
   image: string | null;
+  /** Врождённые полярности слотов в стандартном порядке (madurai, vazarin, naramon…). */
+  polarities?: string[];
+  exilusPolarity?: string | null;
   masteryReq: number | null;
   trigger: string | null;
   /** Группа в интерфейсе: основное / вторичное / ближний бой. */
@@ -304,7 +309,12 @@ export interface CalcMod {
   compat: string;
   rarity: string | null;
   polarity: string | null;
+  /** Базовый дренаж (ранг 0). */
   drain: number | null;
+  /** Дренаж на максимальном ранге (для расчёта вместимости и Forma). */
+  maxDrain?: number;
+  /** Картинка карточки мода (WFCD CDN). */
+  image?: string | null;
   maxRank: number;
   stats: string[];
   effects: Effects;
@@ -333,7 +343,14 @@ export interface CalculatorData {
 }
 
 export interface BuildState {
+  /** Выбранные моды в порядке слотов (берётся из modSlots; используется движком для порядка стихий). */
   modIds: string[];
+  /**
+   * Раскладка модов по 8 слотам оружия (2 ряда × 4, стандартный порядок игры; null — пустой слот).
+   * Врождённые полярности оружия привязаны к позициям, поэтому порядок слотов важен.
+   * Необязательное поле — старые билды без раскладки восстанавливаются из modIds.
+   */
+  modSlots?: (string | null)[];
   arcaneId: string | null;
   arcaneStacks: number;
   condStacks: Record<string, number>;

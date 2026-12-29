@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@11.28.5",
-  "description": "PrimeWiki — неофициальный русскоязычный PWA-справочник Warframe: активности, предметы и способы получения, Прайм Хранилище, маркет, калькулятор и патч-ноуты",
+  "description": "PrimeWiki — неофициальный русскоязычный PWA-справочник Warframe: Кодекс, Центр активностей, калькулятор урона со слотами модов и Forma, Прайм Хранилище, маркет и новости",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",

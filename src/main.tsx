@@ -4,6 +4,10 @@ import { App } from './app';
 import './styles.css';
 import './orokin.css';
 import './layout.css';
+import './news.css';
+import './codex.css';
+import './calculator.css';
+import './activities.css';
 
 const root = document.getElementById('app');
 if (root) render(<App />, root);
