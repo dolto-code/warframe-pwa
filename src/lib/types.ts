@@ -342,6 +342,8 @@ export interface CalcMod {
   modeled?: boolean;
   /** Строки характеристик, не учтённые в расчёте DPS (мод всё равно доступен для вместимости и Forma). */
   unmodeled?: string[];
+  /** Мод фиксирует скорострельность на базовой (Cannonade). */
+  locksFireRate?: boolean;
 }
 
 export interface CalcArcane {

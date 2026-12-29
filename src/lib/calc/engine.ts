@@ -65,6 +65,8 @@ export interface BuildResult {
   critAvgMult: number;
   multishot: number;
   fireRate: number;
+  /** Cannonade зафиксировал скорострельность на базовой. */
+  fireRateLocked: boolean;
   magazine: number;
   reload: number;
   damageBonus: number;
@@ -242,6 +244,7 @@ export function computeBuild(
   target: TargetState,
 ): BuildResult {
   const { effects, elementOrder } = collectEffects(build, modsById, arcanesById);
+  const fireRateLocked = build.modIds.some((id) => modsById.get(id)?.locksFireRate);
 
   const baseTotal = Object.values(weapon.damage).reduce((acc, v) => acc + (v || 0), 0);
   const finalTypes = new Map<DamageType, number>();
@@ -296,7 +299,8 @@ export function computeBuild(
   const critChance = Math.max(0, weapon.critChance * (1 + (effects.critChance || 0)));
   const critMult = Math.max(1, weapon.critMult * (1 + (effects.critDamage || 0)));
   const critAvgMult = 1 + critChance * (critMult - 1);
-  const fireRate = Math.max(0.01, weapon.fireRate * (1 + (effects.fireRate || 0)));
+  // Cannonade фиксирует скорострельность на базовой: бонусы/штрафы скорости не действуют.
+  const fireRate = Math.max(0.01, weapon.fireRate * (fireRateLocked ? 1 : 1 + (effects.fireRate || 0)));
   const armorDr = enemyDamageReduction(target.armor);
   const factionBonus = clamp(effects.faction?.[target.faction] || 0, -0.95, 100);
 
@@ -357,6 +361,7 @@ export function computeBuild(
     critAvgMult,
     multishot,
     fireRate,
+    fireRateLocked,
     magazine,
     reload,
     damageBonus: effects.damage || 0,

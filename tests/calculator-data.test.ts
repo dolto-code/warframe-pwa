@@ -10,10 +10,10 @@ const byName = new Map(calc.mods.map((m) => [m.name, m]));
 const weapon = (name: string) => calc.weapons.find((w) => w.name === name) as CalcWeapon;
 const mod = (name: string) => byName.get(name) as CalcMod | undefined;
 
-describe('калькулятор: полный набор общих модов', () => {
-  it('в датасете все общие моды классов, а не только распарсенные', () => {
-    expect(calc.mods.length).toBeGreaterThanOrEqual(400);
-    expect(calc.mods.filter((m) => m.modeled).length).toBeGreaterThanOrEqual(240);
+describe('калькулятор: полный набор совместимых модов', () => {
+  it('в датасете все моды классов, включая оружейно-специфичные', () => {
+    expect(calc.mods.length).toBeGreaterThanOrEqual(540);
+    expect(calc.mods.filter((m) => m.modeled).length).toBeGreaterThanOrEqual(280);
     // Все моды максимального ранга и с типом класса.
     for (const m of calc.mods) {
       expect(['Primary Mod', 'Shotgun Mod', 'Secondary Mod', 'Melee Mod']).toContain(m.modType);
@@ -21,10 +21,11 @@ describe('калькулятор: полный набор общих модов'
       expect(m.stats.length).toBeGreaterThan(0);
       expect(typeof m.modeled).toBe('boolean');
     }
-    // Оружейно-специфичные и trigger-specific по-прежнему отсечены.
-    for (const bad of ['Higasa Serration', 'Gilded Truth', 'Deadly Sequence', 'Scattered Justice', 'Semi-Rifle Cannonade', 'Amalgam Javlok Magazine Warp']) {
-      expect(mod(bad), bad).toBeUndefined();
+    // Оружейно-специфичные и Cannonade-моды теперь в датасете.
+    for (const name of ['Higasa Serration', 'Gilded Truth', 'Deadly Sequence', 'Scattered Justice', 'Semi-Rifle Cannonade', 'Amalgam Javlok Magazine Warp', 'Motus Setup', 'Fass Canticle', 'Power Throw']) {
+      expect(mod(name), name).toBeTruthy();
     }
+    expect(mod('Semi-Rifle Cannonade')?.locksFireRate).toBe(true);
   });
 
   it('ранее отсутствовавшие статусные, IPS- и Tau-моды теперь на месте', () => {
@@ -109,10 +110,12 @@ describe('калькулятор: полный набор общих модов'
     }
   });
 
-  it('совместимость: у Braton Prime теперь 100+ модов, включая status/IPS/Tau', () => {
+  it('совместимость: у Braton Prime 105 модов, включая status/IPS/Tau', () => {
     const braton = weapon('Braton Prime');
     const list = modsForWeapon(calc.mods, braton);
-    expect(list.length).toBeGreaterThanOrEqual(100);
+    expect(list.length).toBe(105);
+    expect(list.filter((m) => m.modeled).length).toBe(64);
+    expect(list.filter((m) => m.conditional).length).toBe(4);
     const names = list.map((m) => m.name);
     for (const name of [
       'Rifle Aptitude',
@@ -127,6 +130,7 @@ describe('калькулятор: полный набор общих модов'
       'Bladed Rounds',
       'Argon Scope',
       'Rifle Elementalist',
+      'Mending Shot',
     ]) {
       expect(names, name).toContain(name);
     }
@@ -144,9 +148,14 @@ describe('калькулятор: полный набор общих модов'
   it('совместимость по классам: дробовики, пистолеты и ближний бой получили новые моды', () => {
     const hek = weapon('Hek');
     const shotgun = modsForWeapon(calc.mods, hek).map((m) => m.name);
+    expect(shotgun.length).toBe(103);
     expect(shotgun).toEqual(expect.arrayContaining(['Shotgun Savvy', 'Shotgun Elementalist', 'Chilling Reload', 'Atomic Fallout', 'Incendiary Coat']));
+    // PRIMARY-моды (Hunter Munitions, Vigilante Armaments и др.) работают и на дробовиках.
+    expect(shotgun).toEqual(expect.arrayContaining(['Hunter Munitions', 'Vigilante Armaments', 'Motus Setup', 'Scattered Justice', 'Semi-Shotgun Cannonade']));
     expect(shotgun).not.toContain('Rifle Aptitude');
     expect(shotgun).not.toContain('Magazine Warp');
+    expect(shotgun).not.toContain('Deadly Sequence');
+    expect(shotgun).not.toContain('Semi-Rifle Cannonade');
 
     const lex = weapon('Lex Prime');
     const pistol = modsForWeapon(calc.mods, lex).map((m) => m.name);

@@ -637,21 +637,13 @@ function hasPositiveModeledEffect(effects) {
   return false;
 }
 
-// Какие compatName считаются «общими» для класса оружия (оружейно-специфичные моды не берём).
-const GENERIC_COMPAT = {
-  'Primary Mod': new Set(['rifle', 'primary', 'assault rifle', 'bow', 'sniper', 'launcher']),
-  'Shotgun Mod': new Set(['shotgun']),
-  'Secondary Mod': new Set(['pistol', 'thrown', 'secondary']),
-  'Melee Mod': new Set(['melee']),
-};
+// В калькулятор попадают все моды четырёх оружейных классов, включая
+// оружейно-специфичные (Syndicate / Amalgam / Set / Nightwave и т.п.).
+// Совместимость с конкретным оружием проверяет src/lib/calc/compat.ts.
+const CALC_MOD_TYPES = new Set(['Primary Mod', 'Shotgun Mod', 'Secondary Mod', 'Melee Mod']);
 
-function isGenericMod(m) {
-  const allowed = GENERIC_COMPAT[m.type];
-  if (!allowed) return false;
-  const compat = String(m.compatName || '').trim().toLowerCase();
-  if (!allowed.has(compat)) return false;
-  if (/Cannonade/i.test(m.name || '')) return false;
-  return true;
+function isCalculatorMod(m) {
+  return CALC_MOD_TYPES.has(m.type);
 }
 
 function modVariantRank(mod) {
@@ -879,10 +871,15 @@ function buildCalculator({ raw, ruFull }) {
   const slotOrder = ['primary', 'secondary', 'melee'];
   const weapons = [];
   const seenWeaponIds = new Set();
+  // В WFCD у Lanka fireRate = 0 (заряжаемое оружие); по вики заряд 0.33 с.
+  // Для сравнения билдов это лучше, чем отсутствие оружия в калькуляторе.
+  const FIRE_RATE_FALLBACK = { Lanka: 1 / 0.33 };
   const weaponSources = [
     { file: 'Primary.json', slot: 'primary', types: ['Rifle', 'Shotgun', 'Sniper', 'Launcher', 'Bow', 'Pistol'] },
     { file: 'Secondary.json', slot: 'secondary', types: ['Pistol', 'Dual Pistols', 'Throwing'] },
-    { file: 'Melee.json', slot: 'melee', types: ['Melee'] },
+    // В Melee.json часть клинков (Paracesis, Prova, Prisma Skana, Venato и др.)
+    // ошибочно помечена типом «Rifle» — берём их как ближний бой.
+    { file: 'Melee.json', slot: 'melee', types: ['Melee', 'Rifle'] },
   ];
 
   for (const source of weaponSources) {
@@ -890,7 +887,8 @@ function buildCalculator({ raw, ruFull }) {
       if (!w.uniqueName || !w.name) continue;
       if (!source.types.includes(w.type)) continue;
       if (seenWeaponIds.has(w.uniqueName)) continue;
-      if (!(Number(w.fireRate) > 0) || !(Number(w.totalDamage) > 0)) continue;
+      const baseFireRate = Number(w.fireRate) > 0 ? Number(w.fireRate) : FIRE_RATE_FALLBACK[w.name] || 0;
+      if (!(baseFireRate > 0) || !(Number(w.totalDamage) > 0)) continue;
 
       let slot = source.slot;
       let modPool = 'primary';
@@ -933,13 +931,13 @@ function buildCalculator({ raw, ruFull }) {
         trigger: w.trigger || null,
         slot,
         modPool,
-        type: w.type || null,
+        type: source.file === 'Melee.json' ? 'Melee' : w.type || null,
         damage,
         totalDamage: round(Number(w.totalDamage), 2),
         critChance: round(Number(w.criticalChance || 0), 4),
         critMult: round(Number(w.criticalMultiplier || 1), 3),
         statusChance: round(Number(w.procChance || 0), 4),
-        fireRate: round(Number(w.fireRate), 3),
+        fireRate: round(baseFireRate, 3),
         magazine,
         reload,
         multishot: isMelee ? 1 : round(Number(w.multishot || 1), 3),
@@ -953,7 +951,7 @@ function buildCalculator({ raw, ruFull }) {
   const unmodeledNames = new Set();
   for (const m of raw['Mods.json'] || []) {
     if (!m.uniqueName || !m.name) continue;
-    if (!isGenericMod(m)) continue;
+    if (!isCalculatorMod(m)) continue;
     const stats = maxRankStats(m);
     if (!stats.length) continue;
     const key = `${m.type}::${m.name}`;
@@ -1006,6 +1004,8 @@ function buildCalculator({ raw, ruFull }) {
       effects: compactEffects(effects),
       conditional,
       modeled,
+      // Cannonade фиксирует скорострельность на базовой (см. engine.ts).
+      ...(/^Semi-(Rifle|Shotgun|Pistol) Cannonade$/i.test(m.name) ? { locksFireRate: true } : {}),
       ...(unmodeled.length ? { unmodeled } : {}),
     });
   }
@@ -1078,13 +1078,14 @@ function buildCalculator({ raw, ruFull }) {
     arcanes,
     unsupportedConditionalMods: unsupportedNames,
     limits: [
-      'Охват: основное оружие (винтовки, дробовики, луки, снайперские винтовки, ракетницы), вторичное оружие и ближний бой. Арчвинг, оружие стражей и оружейно-специфичные моды (Syndicate / Augment / Incarnon и т.п.) не включены.',
-      'Доступны все общие совместимые моды максимального ранга. Часть эффектов (условные проки, хедшоты, конверсия урона, тяжёлые атаки и т.п.) не влияет на расчёт DPS — такие моды помечены в списке выбора и учитываются во вместимости и Forma.',
+      'Охват: основное оружие (винтовки, дробовики, луки, снайперские винтовки, ракетницы), вторичное оружие и ближний бой. Арчвинг, оружие стражей и моды для оружия, которого нет в калькуляторе, не включены. В список входят общие и оружейно-специфичные моды (Syndicate / Amalgam / Set / Nightwave и т.п.); совместимость определяется по классу, подклассу и семейству оружия (Prime / Wraith / Vandal / Rakta и другие варианты считаются семейством базы). В данных также присутствуют моды Conclave (PvP).',
+      'Доступны все совместимые моды максимального ранга. Часть эффектов (условные проки, хедшоты, конверсия урона, тяжёлые атаки и т.п.) не влияет на расчёт DPS — такие моды помечены в списке выбора и учитываются во вместимости и Forma.',
+      'Cannonade (Semi-Rifle / Semi-Shotgun / Semi-Pistol) доступны только оружию с триггером Semi и фиксируют скорострельность на базовой: моды скорости стрельбы в расчёте не действуют. Остальные ограничения совместимости (например, отдельные исключения для Incarnon-оружия) не воспроизводятся.',
       'Статус: считаются шанс статуса (включая мультишот и Tau-уязвимость), ожидаемые проков за выстрел и в секунду, длительность и статусный урон. Учтены DoT (Slash, Heat, Toxin, Electricity, Gas, Blast), гарантированные Slash-проки (Hunter Munitions, Internal Bleeding / Hemorrhage), Viral, Corrosive, Heat, Cold, Puncture и Tau. Impact, Magnetic, Radiation и Void показаны, но не меняют DPS в этой модели (щиты и Overguard не учитываются).',
       'Эффекты статуса считаются в устойчивом бою по одной цели: ожидаемые стаки = проков/с × длительность (с ограничением максимума), значения дробные. Corrosive и Heat снижают броню, Viral умножает урон (в модели весь урон идёт по здоровью), Puncture/Cold меняют крит. Броня цели: DR = 90% × √(броня / 2700); щиты, Overguard и иммунитет к статусам не моделируются. Статусный урон учитывает крит, фракционный бонус (двойное применение), броню (кроме Slash) и Viral; типовые фракционные множители для DoT не применяются.',
       'Условные моды: Galvanized Chamber / Aptitude / Hell / Savvy / Diffusion / Shot, Condition Overload, Galvanized Steel, Weeping Wounds, Blood Rush, Berserker Fury, Argon Scope, Bladed Rounds, Sharpened Bullets, Galvanized Elementalist. Для комбо-модов множитель комбо задаётся стаками 0–12 (0 — без комбо). Арканы: Primary Merciless / Deadhead / Dexterity / Frostbite / Blight, Secondary Merciless / Deadhead / Dexterity, Conjunction Voltage, Shotgun Vendetta, Longbow Sharpshot.',
       'Не моделируются: способности, ривены, инкарнон-формы, Alt-fire/AoE, хедшоты/weak point, разброс, пробитие, комбо-множитель и стойки ближнего боя, тяжёлые атаки, арканы ближнего боя, конверсия урона, новые комбинированные типы Bind / Marrow / Rend (Tau-урон и Tau-статус учитываются отдельно).',
-      'Дробовики: урон и шанс статуса считаются по базовым pellet-значениям, мультишот — число дробин. Луки/заряжаемое оружие и оружие без магазина/перезарядки считаются по упрощённой модели темпа. Магазин и перезарядка учитывают моды.',
+      'Дробовики: урон и шанс статуса считаются по базовым pellet-значениям, мультишот — число дробин. Луки/заряжаемое оружие и оружие без магазина/перезарядки считаются по упрощённой модели темпа. Магазин и перезарядка учитывают моды. В исходных данных 12 клинков ошибочно помечены типом Rifle — они отнесены к ближнему бою; у Lanka fireRate = 0 заменён на 1/0,33 с по вики.',
       'Средний урон с учётом критов считается по формуле 1 + шанс крита × (множитель − 1); тиры критов не отображаются. Числа — теоретическая оценка для сравнения билдов, а не точная симуляция боя.',
     ],
   };

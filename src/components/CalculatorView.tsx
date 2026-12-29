@@ -149,7 +149,7 @@ function WeaponBackdrop({ weapon }: { weapon: CalcWeapon }) {
 }
 
 /** Статус, DoT и эффекты статуса в устойчивом бою по одной цели. */
-function StatusPanel({ status }: { status: StatusResult }) {
+function StatusPanel({ status, fireRateLocked }: { status: StatusResult; fireRateLocked: boolean }) {
   const types = status.types.filter((entry) => entry.procsPerShot > 1e-9);
   return (
     <div class="build-section build-status">
@@ -170,6 +170,11 @@ function StatusPanel({ status }: { status: StatusResult }) {
         <span class="status-chip">
           DoT <b>{dps(status.dotDps)}/с</b>
         </span>
+        {fireRateLocked ? (
+          <span class="status-chip" title="Cannonade фиксирует скорострельность на базовой: моды скорости стрельбы не действуют">
+            Скорострельность <b>зафиксирована</b>
+          </span>
+        ) : null}
         {status.armorStrip > 0.0001 ? (
           <span class="status-chip">
             Броня <b>−{fmtPercent(status.armorStrip * 100, 0)}</b>
@@ -453,7 +458,7 @@ function BuildCard({
         )}
       </div>
 
-      {result ? <StatusPanel status={result.status} /> : null}
+      {result ? <StatusPanel status={result.status} fireRateLocked={result.fireRateLocked} /> : null}
 
       {result ? (
         <details class="build-breakdown">
@@ -461,7 +466,12 @@ function BuildCard({
           <div class="breakdown-grid">
             <div class="breakdown-stats">
               <div><span>Бонус урона от модов/арканов</span><b>{fmtPercent(result.damageBonus * 100, 1)}</b></div>
-              <div><span>{speedLabel}</span><b>{fmtNum(result.fireRate, 2)} /с</b></div>
+              <div>
+                <span>{speedLabel}</span>
+                <b>
+                  {fmtNum(result.fireRate, 2)} /с{result.fireRateLocked ? ' · зафиксирована Cannonade' : ''}
+                </b>
+              </div>
               <div><span>Крит (прямой)</span><b>{fmtPercent(result.critChance * 100, 1)} × {fmtNum(result.critMult, 2)} · ×{fmtNum(result.critAvgMult, 3)}</b></div>
               <div><span>Крит с учётом статуса</span><b>{fmtPercent(result.status.critChance * 100, 1)} × {fmtNum(result.status.critMult, 2)} · ×{fmtNum(result.status.critAvgMult, 3)}</b></div>
               <div><span>Снижение урона бронёй (без статусов)</span><b>{fmtPercent(result.armorDr * 100, 1)}</b></div>
@@ -1138,8 +1148,10 @@ export function CalculatorView() {
           Учитываются только 8 основных слотов: Эксилус-слот, Умбра-Forma и смена полярности вручную не моделируются.
         </p>
         <p class="muted small">
-          В списке выбора — все общие совместимые моды максимального ранга; моды с неучтёнными эффектами (условные проки, хедшоты,
-          конверсия урона и т.п.) помечены и учитываются во вместимости и Forma. Оружейно-специфичные моды, арчвинг и оружие стражей не включены.
+          В списке выбора — все совместимые моды максимального ранга, включая оружейно-специфичные; совместимость определяется по классу,
+          подклассу и семейству оружия. Моды с неучтёнными эффектами (условные проки, хедшоты, конверсия урона и т.п.) помечены и учитываются
+          во вместимости и Forma. Cannonade фиксирует скорострельность на базовой — бонусы и штрафы скорости стрельбы при этом не действуют.
+          Арчвинг и оружие стражей не включены.
           Базовые данные: WFCD/warframe-items (моды и оружие), формулы статусов — WARFRAME Wiki (Status Effect / Damage over Time, 2025–2026);
           сформировано {new Date(calc.generatedAt).toLocaleDateString('ru-RU')}.
         </p>

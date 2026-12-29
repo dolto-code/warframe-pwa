@@ -268,10 +268,11 @@ describe('датасет калькулятора', () => {
     expect(mod('Primed Cryo Rounds')?.effects.element?.cold).toBeCloseTo(1.65);
   });
 
-  it('отсечены оружейно-специфичные и trigger-specific моды', () => {
-    for (const bad of ['Higasa Serration', 'Gilded Truth', 'Deadly Sequence', 'Scattered Justice', 'Semi-Rifle Cannonade', 'Amalgam Javlok Magazine Warp']) {
-      expect(mod(bad)).toBeUndefined();
+  it('оружейно-специфичные моды включены, совместимость проверяется отдельно', () => {
+    for (const name of ['Higasa Serration', 'Gilded Truth', 'Deadly Sequence', 'Scattered Justice', 'Semi-Rifle Cannonade', 'Amalgam Javlok Magazine Warp']) {
+      expect(mod(name), name).toBeTruthy();
     }
+    expect(mod('Semi-Rifle Cannonade')?.locksFireRate).toBe(true);
     expect(mod('Galvanized Chamber')?.conditional?.kind).toBe('multishotPerStack');
     expect(mod('Galvanized Aptitude')?.conditional?.kind).toBe('damagePerStatusStack');
     expect(mod('Galvanized Hell')?.conditional?.kind).toBe('multishotPerStack');

@@ -276,6 +276,11 @@ function EffectChips({ mod, isMelee }: { mod: CalcMod; isMelee: boolean }) {
   return (
     <span class="mod-effect-summary">
       {summary ? <span>{summary}</span> : !mod.modeled ? <span>эффект не учитывается</span> : null}
+      {mod.locksFireRate ? (
+        <span class="chip" title="Cannonade фиксирует скорострельность на базовой: моды скорости стрельбы не действуют">
+          фиксирует скорострельность
+        </span>
+      ) : null}
       {mod.conditional ? <span class="chip chip-cond">условный</span> : null}
       {!mod.modeled ? <span class="chip chip-storm">только вместимость</span> : null}
       {mod.modeled && partial.length > 0 ? (
