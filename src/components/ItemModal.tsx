@@ -40,6 +40,14 @@ function buildTimeText(seconds: number): string {
   return `${Number.isInteger(days) ? days : days.toFixed(1)} дн.`;
 }
 
+function sourcesWord(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'источник';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'источника';
+  return 'источников';
+}
+
 interface RecipeRowData {
   id?: string;
   name: string;
@@ -137,6 +145,7 @@ export function ItemModal({
   onClose,
   onOpenMarket,
   onOpenItem,
+  onOpenBestiary,
   onBack,
   backLabel,
 }: {
@@ -148,6 +157,8 @@ export function ItemModal({
   onOpenMarket: (seed: { name: string; nameRu: string }) => void;
   /** Переход к связанному ресурсу или компоненту внутри приложения. */
   onOpenItem?: (id: string) => void;
+  /** Переход из ресурса к мобу, с которого он выпадает. */
+  onOpenBestiary?: (id: string) => void;
   /** Возврат к предыдущей карточке (например, от ресурса к рецепту). */
   onBack?: () => void;
   backLabel?: string;
@@ -371,9 +382,46 @@ export function ItemModal({
                 </section>
               ) : null}
 
-              {d.drops.length > 0 || !d.acquisition ? (
+              {d.enemyDrops && d.enemyDrops.length > 0 ? (
+                <section class="detail-section enemy-drops-section">
+                  <h3>Выпадает с врагов ({d.enemyDrops.length})</h3>
+                  <p class="muted small">
+                    Нажмите на врага, чтобы открыть его карточку в бестиарии. Шанс — из официальных таблиц дропа.
+                  </p>
+                  <ul class="drop-list bestiary-enemy-links">
+                    {d.enemyDrops.map((enemy) => (
+                      <li key={enemy.id}>
+                        {onOpenBestiary ? (
+                          <button
+                            type="button"
+                            class="bestiary-enemy-link"
+                            onClick={() => onOpenBestiary(enemy.id)}
+                            title="Открыть врага в бестиарии"
+                          >
+                            <span>{enemy.name}</span>
+                            <Icon name="chevronRight" size={13} />
+                          </button>
+                        ) : (
+                          <span class="drop-place">{enemy.name}</span>
+                        )}
+                        <span class="drop-meta">
+                          {enemy.factionLabel ? <span class="enemy-faction-label">{enemy.factionLabel}</span> : null}
+                          <span class="drop-chance">{fmtNum(enemy.chance, 2)}%</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+
+              {d.drops.length > 0 || (!d.acquisition && !d.enemyDrops?.length) ? (
                 <section class="detail-section">
-                  <h3>Где найти{d.dropTotal ? ` (${d.dropTotal} источников)` : ''}</h3>
+                  <h3>Где найти{d.dropTotal ? ` (${d.dropTotal} ${sourcesWord(d.dropTotal)})` : ''}</h3>
+                  {d.cat === 'resources' && !d.enemyDrops?.length ? (
+                    <p class="muted small">
+                      Отдельной привязки к конкретным врагам в официальных таблицах дропа нет — показаны локации, контейнеры и другие источники.
+                    </p>
+                  ) : null}
                   {d.drops.length === 0 ? (
                     <p class="muted small">Совпадений в официальных таблицах дропа не найдено. Предмет может покупаться, крафтиться, выдаваться за задания или событийно.</p>
                   ) : (
@@ -396,7 +444,7 @@ export function ItemModal({
                   )}
                   {d.dropTotal > d.drops.length ? (
                     <p class="muted small">
-                      Показано {d.drops.length} из {d.dropTotal} источников (самые высокие шансы). Названия локаций — на английском, как в официальных таблицах.
+                      Показано {d.drops.length} из {d.dropTotal} {sourcesWord(d.dropTotal)} (самые высокие шансы). Названия локаций — на английском, как в официальных таблицах.
                     </p>
                   ) : null}
                   {d.recipe && d.recipe.length > 0 && d.drops.length > 0 ? (

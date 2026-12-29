@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { TabId } from './lib/types';
 import { ActivitiesView } from './components/ActivitiesView';
 import { CodexView } from './components/CodexView';
+import { BestiaryView } from './components/BestiaryView';
 import { MarketView } from './components/MarketView';
 import { CalculatorView } from './components/CalculatorView';
 import { PatchesView } from './components/PatchesView';
@@ -10,13 +11,14 @@ import { VaultView } from './components/VaultView';
 import { Icon } from './components/Icon';
 
 const TABS: { id: TabId; label: string; short?: string; icon: string }[] = [
-  { id: 'activities', label: 'Центр активностей', short: 'Активности', icon: 'activity' },
+  { id: 'activities', label: 'Центр активностей', short: 'Актив.', icon: 'activity' },
   { id: 'search', label: 'Кодекс', icon: 'search' },
-  { id: 'vault', label: 'Хранилище', icon: 'vault' },
+  { id: 'bestiary', label: 'Бестиарий', short: 'Мобы', icon: 'beast' },
+  { id: 'vault', label: 'Хранилище', short: 'Хранил.', icon: 'vault' },
   { id: 'market', label: 'Маркет', icon: 'tag' },
-  { id: 'calculator', label: 'Калькулятор', icon: 'calculator' },
+  { id: 'calculator', label: 'Калькулятор', short: 'Кальк.', icon: 'calculator' },
   { id: 'patches', label: 'Новости', icon: 'news' },
-  { id: 'changes', label: 'Изменения патча', short: 'Изменения', icon: 'changes' },
+  { id: 'changes', label: 'Изменения патча', short: 'Измен.', icon: 'changes' },
 ];
 
 const LAST_TAB_KEY = 'wf:lastTab';
@@ -122,6 +124,19 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  // Переход из ресурса Кодекса к мобу бестиария (и из бестиария к ресурсу).
+  const openBestiaryEnemy = useCallback((id: string) => {
+    setTab('bestiary');
+    const nextHash = `#/bestiary?mob=${encodeURIComponent(id)}`;
+    if (window.location.hash !== nextHash) window.location.hash = nextHash;
+    try {
+      localStorage.setItem(LAST_TAB_KEY, 'bestiary');
+    } catch {
+      /* ignore */
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const activeLabel = TABS.find((t) => t.id === tab)?.label || '';
 
   return (
@@ -191,7 +206,8 @@ export function App() {
 
         <main class="main">
           {tab === 'activities' ? <ActivitiesView /> : null}
-          {tab === 'search' ? <CodexView onOpenMarket={openMarket} /> : null}
+          {tab === 'search' ? <CodexView onOpenMarket={openMarket} onOpenBestiary={openBestiaryEnemy} /> : null}
+          {tab === 'bestiary' ? <BestiaryView onOpenCodexItem={openCodexItem} /> : null}
           {tab === 'vault' ? <VaultView onOpenMarket={openMarket} onOpenCodexItem={openCodexItem} /> : null}
           {tab === 'market' ? <MarketView seed={marketSeed} onSeedHandled={() => setMarketSeed(null)} /> : null}
           {tab === 'calculator' ? <CalculatorView /> : null}

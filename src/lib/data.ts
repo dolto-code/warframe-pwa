@@ -1,4 +1,5 @@
 import type {
+  BestiaryData,
   CalculatorData,
   ItemDetail,
   MarketItem,
@@ -26,6 +27,7 @@ let calcPromise: Promise<CalculatorData> | null = null;
 let newsPromise: Promise<PatchNotesData> | null = null;
 let changesPromise: Promise<PatchChangesData> | null = null;
 let vaultPromise: Promise<VaultData> | null = null;
+let bestiaryPromise: Promise<BestiaryData> | null = null;
 const categoryPromises = new Map<string, Promise<Map<string, ItemDetail>>>();
 
 export function loadMeta(): Promise<Meta> {
@@ -88,6 +90,16 @@ export function loadVault(): Promise<VaultData> {
     });
   }
   return vaultPromise;
+}
+
+export function loadBestiary(): Promise<BestiaryData> {
+  if (!bestiaryPromise) {
+    bestiaryPromise = getJson<BestiaryData>('bestiary.json').catch((err) => {
+      bestiaryPromise = null;
+      throw err;
+    });
+  }
+  return bestiaryPromise;
 }
 
 export function loadCategoryItems(slug: string): Promise<Map<string, ItemDetail>> {

@@ -9,6 +9,7 @@ import './codex.css';
 import './calculator.css';
 import './activities.css';
 import './changes.css';
+import './bestiary.css';
 
 const root = document.getElementById('app');
 if (root) render(<App />, root);

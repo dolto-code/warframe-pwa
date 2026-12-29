@@ -16,6 +16,7 @@ import {
   ROOT,
   cachedDownload,
   cachedJson,
+  cachedText,
   ensureDir,
   readJson,
   stripMarkup,
@@ -27,6 +28,7 @@ import {
 const REFRESH = process.argv.includes('--refresh');
 const ITEMS_RAW_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/json';
 const DROP_SLIM_URL = 'https://raw.githubusercontent.com/WFCD/warframe-drop-data/main/data/all.slim.json';
+const ENEMY_WIKI_URL = 'https://wiki.warframe.com/w/Module:Codex/data?action=raw';
 const CDN_IMG = 'https://cdn.warframestat.us/img/';
 // Рецепты и ингредиенты (Public Export): https://github.com/calamity-inc/warframe-public-export-plus
 const EXPORT_RECIPES_URL = 'https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai/ExportRecipes.json';
@@ -132,6 +134,24 @@ async function loadSources() {
   const slim = await cachedJson('all.slim.json', DROP_SLIM_URL, { refresh: REFRESH, timeout: 180000 });
   console.log(`[drops] all.slim.json: ${slim.length}`);
 
+  // Бестиарий: WFCD Enemy.json даёт характеристики и моды/чертежи врагов,
+  // Module:Codex/data с WARFRAME Wiki — фракции и имена файлов иконок.
+  const enemies = await cachedJson('Enemy.json', `${ITEMS_RAW_BASE}/Enemy.json`, {
+    refresh: REFRESH,
+    timeout: 180000,
+  });
+  console.log(`[bestiary] Enemy.json: ${enemies.length}`);
+  let enemyWikiText = '';
+  try {
+    enemyWikiText = await cachedText('enemy-codex-wiki.txt', ENEMY_WIKI_URL, {
+      refresh: REFRESH,
+      timeout: 180000,
+    });
+    console.log(`[bestiary] wiki codex: ${enemyWikiText.length} chars`);
+  } catch (err) {
+    console.warn(`[bestiary] wiki Codex недоступен, используем только WFCD: ${err.message}`);
+  }
+
   // Load all locale names. For ru we also need descriptions, so keep the whole map.
   const nameMaps = new Map();
   let ruFull = new Map();
@@ -151,7 +171,7 @@ async function loadSources() {
     console.log(`[i18n] ${locale}: ${names.size} names`);
   }
 
-  return { raw, components, slim, nameMaps, ruFull, exportRecipes };
+  return { raw, components, slim, nameMaps, ruFull, exportRecipes, enemies, enemyWikiText };
 }
 
 function lookupDrops(dropIndex, name) {
@@ -340,16 +360,21 @@ function buildRecipeInfo(resultId, depth, seen, ctx) {
   };
 }
 
-function buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx }) {
+function buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx, enemyNameKeys }) {
   const ru = ruFull.get(item.uniqueName) || {};
   const nameRu = ru.name || item.name;
   const directKeys = new Set([item.name]);
   if (cat.slug === 'relics') {
     directKeys.add(item.name.replace(/ (Intact|Exceptional|Flawless|Radiant)$/, ' Relic'));
   }
-  const directDrops = [...directKeys].flatMap((key) => lookupDrops(dropIndex, key)).sort(
+  let directDrops = [...directKeys].flatMap((key) => lookupDrops(dropIndex, key)).sort(
     (a, b) => b.chance - a.chance || a.place.localeCompare(b.place),
   );
+  // Для ресурсов дропы с конкретных врагов показываем отдельным блоком
+  // «Выпадает с врагов» (со ссылками в бестиарий), чтобы не дублировать их в «Где найти».
+  if (cat.slug === 'resources' && enemyNameKeys?.size) {
+    directDrops = directDrops.filter((drop) => !enemyNameKeys.has(normalizeEnemyKey(drop.place)));
+  }
   // Для части ресурсов (Феррит, Рубедо, Пластиды и др.) нет записей в таблицах наград,
   // зато WFCD хранит их дроп прямо в карточке предмета — используем его как запасной источник.
   if (cat.slug === 'resources' && !directDrops.length && Array.isArray(item.drops) && item.drops.length) {
@@ -360,7 +385,7 @@ function buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx })
           rarity: d.rarity || null,
           chance: Number(d.chance) || 0,
         }))
-        .filter((d) => d.place && d.chance > 0)
+        .filter((d) => d.place && d.chance > 0 && !(enemyNameKeys?.size && enemyNameKeys.has(normalizeEnemyKey(d.place))))
         .sort((a, b) => b.chance - a.chance || a.place.localeCompare(b.place)),
     );
   }
@@ -1302,6 +1327,318 @@ function buildVault(allDetails, buildDate) {
 }
 
 // ---------------------------------------------------------------------------
+// Бестиарий врагов
+// ---------------------------------------------------------------------------
+
+/**
+ * Фракции врагов. Section в Module:Codex/data и type/путь WFCD сводятся
+ * к этим ключам; порядок задаёт порядок групп в интерфейсе.
+ */
+const BESTIARY_FACTIONS = [
+  { id: 'grineer', label: 'Гринир' },
+  { id: 'corpus', label: 'Корпус' },
+  { id: 'infested', label: 'Заражённые' },
+  { id: 'orokin', label: 'Орокин' },
+  { id: 'sentient', label: 'Сентанты' },
+  { id: 'stalker', label: 'Сталкер' },
+  { id: 'narmer', label: 'Нармер' },
+  { id: 'murmur', label: 'Мурмур' },
+  { id: 'scaldra', label: 'Скальдра' },
+  { id: 'techrot', label: 'Техрот' },
+  { id: 'anarchs', label: 'Анархисты' },
+  { id: 'fornax', label: 'Форнакс' },
+  { id: 'sump', label: 'Сампа Дазанна' },
+  { id: 'neutral', label: 'Нейтральные' },
+  { id: 'other', label: 'Прочие' },
+];
+const BESTIARY_FACTION_ORDER = new Map(BESTIARY_FACTIONS.map((f, i) => [f.id, i]));
+
+function decodeEntities(text) {
+  return String(text || '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+}
+
+function normalizeEnemyKey(value) {
+  return decodeEntities(stripMarkup(value)).toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
+}
+
+function enemySlug(name, used) {
+  const base = decodeEntities(name)
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'enemy';
+  let slug = base;
+  let n = 2;
+  while (used.has(slug)) slug = `${base}-${n++}`;
+  used.add(slug);
+  return slug;
+}
+
+function bestiaryFactionFromSection(section) {
+  const s = decodeEntities(section).trim().toLowerCase();
+  const map = {
+    grineer: 'grineer',
+    corpus: 'corpus',
+    infestation: 'infested',
+    unaffiliated: 'neutral',
+    other: 'other',
+    orokin: 'orokin',
+    sentient: 'sentient',
+    stalker: 'stalker',
+    narmer: 'narmer',
+    'the murmur': 'murmur',
+    'fornax drowners': 'fornax',
+    anarchs: 'anarchs',
+    anarch: 'anarchs',
+    'sump dazannah': 'sump',
+    scaldra: 'scaldra',
+    techrot: 'techrot',
+  };
+  return map[s] || 'other';
+}
+
+function bestiaryFallbackFaction(enemy) {
+  const p = String(enemy.uniqueName || '').toLowerCase();
+  const t = String(enemy.type || '').toLowerCase();
+  if (p.includes('/enemies/grineer/') || p.includes('/enemies/grineerchampions/') || p.includes('/enemies/water/') || t === 'grineer') return 'grineer';
+  if (p.includes('/enemies/corpus/') || p.includes('/enemies/corpuschampions/') || p.includes('/enemies/capturetargets/') || t === 'corpus') return 'corpus';
+  if (p.includes('/enemies/infested/') || t === 'infestation') return 'infested';
+  if (p.includes('/enemies/orokin/') || t === 'orokin') return 'orokin';
+  if (p.includes('/enemies/sentients/') || t === 'sentient') return 'sentient';
+  if (p.includes('/enemies/stalker/') || p.includes('/acolytes/') || t === 'stalker') return 'stalker';
+  if (t === 'neutral' || t === 'predator' || t === 'prey' || t === 'warframe' || p.includes('/neutralcreatures/')) return 'neutral';
+  if (t === 'tenno' || p.includes('/tennoreplicants/')) return 'other';
+  if (p.includes('/enemies/spacebattles/')) {
+    if (t === 'orbiter') return 'corpus';
+    if (t === 'grineer') return 'grineer';
+    if (t === 'corpus') return 'corpus';
+  }
+  return 'other';
+}
+
+/** Разбирает таблицу Enemy из Module:Codex/data, оставляя базовые (не Eximus) типы. */
+function parseWikiEnemyRoster(text) {
+  const roster = new Map();
+  if (!text) return roster;
+  const lines = String(text).split(/\r?\n/);
+  const start = lines.findIndex((line) => /^    Enemy = \{/.test(line));
+  if (start < 0) return roster;
+  const end = lines.findIndex((line, i) => i > start && /^    [A-Za-z]+ = \{/.test(line));
+  const chunk = lines.slice(start, end > start ? end : lines.length).join('\n');
+  const re = /\["((?:[^"\\]|\\.)*)"\]\s*=\s*\{([^}]*)\}/g;
+  let match;
+  while ((match = re.exec(chunk))) {
+    const body = match[2];
+    const rawName = (body.match(/Name\s*=\s*"((?:[^"\\]|\\.)*)"/) || [])[1] || match[1];
+    const name = decodeEntities(rawName.replace(/\\"/g, '"')).trim();
+    if (!name || /\beximus\b/i.test(name)) continue;
+    const key = normalizeEnemyKey(name);
+    if (!key || roster.has(key)) continue;
+    const image = (body.match(/Image\s*=\s*"([^"]+)"/) || [])[1] || null;
+    const section = (body.match(/Section\s*=\s*"([^"]+)"/) || [])[1] || '';
+    roster.set(key, { name, image, faction: bestiaryFactionFromSection(section) });
+  }
+  return roster;
+}
+
+function pickPreferredWfcdEnemy(entries) {
+  return entries
+    .slice()
+    .sort((a, b) => {
+      const leader = (e) => (/Leader|BossAvatar|Eximus/i.test(e.uniqueName || '') ? 10 : 0);
+      const drops = (e) => ((e.drops || []).length ? 0 : 1);
+      return leader(a) - leader(b) || drops(a) - drops(b) || String(a.uniqueName).localeCompare(String(b.uniqueName));
+    })[0];
+}
+
+/** Названия чертежей в WFCD иногда дублируются («Cronus Blueprint Cronus Blueprint»). */
+function cleanDropLocation(value) {
+  let name = decodeEntities(stripMarkup(value)).replace(/\s+/g, ' ').trim();
+  if (name.length > 8 && name.length % 2 === 0) {
+    const half = name.slice(0, name.length / 2).trim();
+    if (half && name.slice(name.length / 2).trim() === half) name = half;
+  }
+  return name;
+}
+
+function wfcdPercent(chance) {
+  const n = Number(chance);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return round(n <= 1 ? n * 100 : n, 2);
+}
+
+/** Моды и чертежи из Enemy.json: только реальные предметы, без ссылок-таблиц и Endo. */
+function collectWfcdEnemyDrops(entries) {
+  const mods = new Map();
+  const blueprints = new Map();
+  for (const enemy of entries) {
+    for (const drop of enemy.drops || []) {
+      const location = cleanDropLocation(drop.location || '');
+      if (!location) continue;
+      const chance = wfcdPercent(drop.chance);
+      if (chance <= 0) continue;
+      if (drop.type === 'Mod Locations') {
+        if (/^\d+\s+Endo$/i.test(location)) continue;
+        const prev = mods.get(location);
+        if (!prev || chance > prev.chance) {
+          mods.set(location, { name: location, rarity: drop.rarity || null, chance });
+        }
+      } else if (drop.type === 'Blueprint Locations') {
+        const prev = blueprints.get(location);
+        if (!prev || chance > prev.chance) {
+          blueprints.set(location, { name: location, rarity: drop.rarity || null, chance });
+        }
+      }
+    }
+  }
+  const sortDrops = (map) =>
+    [...map.values()].sort((a, b) => b.chance - a.chance || a.name.localeCompare(b.name));
+  return { modDrops: sortDrops(mods), blueprintDrops: sortDrops(blueprints) };
+}
+
+/** Ресурсы, которые по all.slim.json выпадают с конкретных врагов. */
+function buildEnemyResourceDrops(slim, rosterKeys, resourcesByLowerName) {
+  const byEnemy = new Map();
+  for (const row of slim || []) {
+    const rawItem = decodeEntities(stripMarkup(row.item || '')).trim();
+    const amountMatch = rawItem.match(/^(\d+)\s*X\s*(.+)$/i) || rawItem.match(/^(\d+)\s+(.+)$/);
+    const amount = amountMatch ? Number(amountMatch[1]) : 1;
+    const itemName = (amountMatch ? amountMatch[2] : rawItem).trim();
+    const resource = resourcesByLowerName.get(itemName.toLowerCase());
+    if (!resource) continue;
+    const enemyKey = normalizeEnemyKey(row.place || '');
+    if (!rosterKeys.has(enemyKey)) continue;
+    const chance = Number(row.chance);
+    if (!Number.isFinite(chance) || chance <= 0) continue;
+    const enemyMap = byEnemy.get(enemyKey) || new Map();
+    const prev = enemyMap.get(resource.id);
+    const next = {
+      id: resource.id,
+      name: resource.name,
+      nameRu: resource.nameRu || resource.name,
+      chance: round(chance, 2),
+      ...(amount > 1 ? { amount } : {}),
+    };
+    if (!prev || next.chance > prev.chance) enemyMap.set(resource.id, next);
+    byEnemy.set(enemyKey, enemyMap);
+  }
+  return byEnemy;
+}
+
+function buildBestiary({ enemyWikiText, enemies, slim, resources, iconManifest }) {
+  const wfcdGroups = new Map();
+  for (const enemy of enemies || []) {
+    if (!enemy?.name) continue;
+    const key = normalizeEnemyKey(enemy.name);
+    if (!key) continue;
+    const arr = wfcdGroups.get(key) || [];
+    arr.push(enemy);
+    wfcdGroups.set(key, arr);
+  }
+  const roster = parseWikiEnemyRoster(enemyWikiText);
+  for (const [key, entries] of wfcdGroups) {
+    if (roster.has(key)) continue;
+    const e = pickPreferredWfcdEnemy(entries);
+    roster.set(key, { name: e.name, image: null, faction: bestiaryFallbackFaction(e) });
+  }
+  const resourcesByLowerName = new Map(resources.map((r) => [r.name.toLowerCase(), r]));
+  const resourceDropsByEnemy = buildEnemyResourceDrops(slim, new Set(roster.keys()), resourcesByLowerName);
+
+  const usedSlugs = new Set();
+  const enemiesOut = [];
+  for (const [key, item] of roster) {
+    const entries = wfcdGroups.get(key) || [];
+    const base = entries.length ? pickPreferredWfcdEnemy(entries) : null;
+    const drops = collectWfcdEnemyDrops(entries);
+    const description = entries.map((e) => decodeEntities(stripMarkup(e.description || ''))).find(Boolean) || '';
+    const resourceDrops = [...(resourceDropsByEnemy.get(key)?.values() || [])].sort(
+      (a, b) => b.chance - a.chance || a.nameRu.localeCompare(b.nameRu, 'ru'),
+    );
+    const hasStats = Boolean(base);
+    enemiesOut.push({
+      id: enemySlug(item.name, usedSlugs),
+      name: item.name,
+      faction: item.faction,
+      ...(item.image ? { image: item.image } : {}),
+      ...(item.image && iconManifest[item.image] ? { localIcon: iconManifest[item.image] } : {}),
+      ...(description ? { description } : {}),
+      ...(hasStats
+        ? {
+            health: Number.isFinite(Number(base.health)) ? Number(base.health) : null,
+            shield: Number.isFinite(Number(base.shield)) ? Number(base.shield) : null,
+            armor: Number.isFinite(Number(base.armor)) ? Number(base.armor) : null,
+          }
+        : { health: null, shield: null, armor: null }),
+      ...(drops.modDrops.length ? { modDrops: drops.modDrops } : {}),
+      ...(drops.blueprintDrops.length ? { blueprintDrops: drops.blueprintDrops } : {}),
+      resourceDrops,
+    });
+  }
+  enemiesOut.sort(
+    (a, b) =>
+      (BESTIARY_FACTION_ORDER.get(a.faction) ?? 99) - (BESTIARY_FACTION_ORDER.get(b.faction) ?? 99) ||
+      a.name.localeCompare(b.name, 'en'),
+  );
+
+  const factions = BESTIARY_FACTIONS.map((f) => ({
+    id: f.id,
+    label: f.label,
+    count: enemiesOut.filter((e) => e.faction === f.id).length,
+  })).filter((f) => f.count > 0);
+  const factionLabel = new Map(factions.map((f) => [f.id, f.label]));
+  const resourceEnemyRefs = new Map();
+  for (const enemy of enemiesOut) {
+    for (const drop of enemy.resourceDrops) {
+      const refs = resourceEnemyRefs.get(drop.id) || [];
+      refs.push({
+        id: enemy.id,
+        name: enemy.name,
+        faction: enemy.faction,
+        factionLabel: factionLabel.get(enemy.faction) || '',
+        chance: drop.chance,
+        ...(drop.amount ? { amount: drop.amount } : {}),
+      });
+      resourceEnemyRefs.set(drop.id, refs);
+    }
+  }
+  for (const refs of resourceEnemyRefs.values()) {
+    refs.sort((a, b) => b.chance - a.chance || a.name.localeCompare(b.name));
+  }
+  const enemiesWithResources = enemiesOut.filter((e) => e.resourceDrops.length > 0).length;
+  const data = {
+    generatedAt: new Date().toISOString(),
+    total: enemiesOut.length,
+    summary: {
+      enemies: enemiesOut.length,
+      factions: factions.length,
+      enemiesWithResources,
+      resourcesWithEnemies: resourceEnemyRefs.size,
+      resourcesTotal: resources.length,
+    },
+    factions,
+    enemies: enemiesOut,
+    sources: [
+      { label: 'WFCD/warframe-items — Enemy.json', url: 'https://github.com/WFCD/warframe-items' },
+      { label: 'WFCD/warframe-drop-data — all.slim.json', url: 'https://github.com/WFCD/warframe-drop-data' },
+      { label: 'WARFRAME Wiki — Module:Codex/data', url: 'https://wiki.warframe.com/w/Module:Codex/data' },
+    ],
+    notes: [
+      'Базовые типы врагов из Кодекса; Eximus-версии не включены.',
+      'Характеристики — базовые значения WFCD (зависят от уровня в игре). Для части новых врагов их нет в источнике.',
+      'Имена врагов — на английском, как в игровых данных WFCD.',
+      'Привязка ресурсов к конкретным врагам есть только у части ресурсов; у остальных в официальных таблицах указаны локации или контейнеры.',
+    ],
+  };
+  return { data, resourceEnemyRefs };
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -1310,7 +1647,7 @@ async function main() {
   await ensureDir(DATA_DIR);
   await ensureDir(ITEMS_DIR);
 
-  const { raw, components, slim, nameMaps, ruFull, exportRecipes } = await loadSources();
+  const { raw, components, slim, nameMaps, ruFull, exportRecipes, enemies, enemyWikiText } = await loadSources();
   const componentsMap = new Map(components.map((c) => [c.uniqueName, c]));
   // Рецепты ссылаются не только на детали из Components.json, но и на обычные ресурсы
   // (например, Orokin Cell). Добавляем их в каталог, чтобы рецепт был полным.
@@ -1380,6 +1717,14 @@ async function main() {
   // ресурсов не зависел от доступности CDN и загружался мгновенно.
   const iconManifestFile = path.join(ROOT, 'scripts', 'data', 'codex-icons.json');
   const iconManifest = (await exists(iconManifestFile)) ? (await readJson(iconManifestFile)) || {} : {};
+  const bestiaryIconManifestFile = path.join(ROOT, 'scripts', 'data', 'bestiary-icons.json');
+  const bestiaryIconManifest = (await exists(bestiaryIconManifestFile)) ? (await readJson(bestiaryIconManifestFile)) || {} : {};
+  // Имена врагов нужны ещё при сборке карточек ресурсов: их дропы с мобов
+  // выносятся в отдельный блок (см. buildDetail).
+  const enemyNameKeys = new Set(parseWikiEnemyRoster(enemyWikiText).keys());
+  for (const enemy of enemies || []) {
+    if (enemy?.name) enemyNameKeys.add(normalizeEnemyKey(enemy.name));
+  }
 
   const seen = new Set();
   const indexItems = [];
@@ -1408,7 +1753,7 @@ async function main() {
       if (seen.has(item.uniqueName)) continue;
       seen.add(item.uniqueName);
 
-      const detail = buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx });
+      const detail = buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx, enemyNameKeys });
       applyVaultStatus(detail, vaultSets);
       if (acquisition[detail.id]) detail.acquisition = acquisition[detail.id];
       // Search-index record uses short keys to keep the initial payload small.
@@ -1436,6 +1781,26 @@ async function main() {
 
   await writeJson(path.join(DATA_DIR, 'search-index.json'), { items: indexItems });
   console.log(`[search] ${indexItems.length} items`);
+
+  // Бестиарий и обратные ссылки «ресурс → враги».
+  const resourceDetails = allDetails.filter((detail) => detail.cat === 'resources');
+  const bestiaryResult = buildBestiary({
+    enemyWikiText,
+    enemies,
+    slim,
+    resources: resourceDetails,
+    iconManifest: bestiaryIconManifest,
+  });
+  for (const detail of resourceDetails) {
+    const refs = bestiaryResult.resourceEnemyRefs.get(detail.id);
+    if (refs?.length) detail.enemyDrops = refs;
+  }
+  // resources.json уже записан выше — перезаписываем с блоком enemyDrops.
+  await writeJson(path.join(ITEMS_DIR, 'resources.json'), resourceDetails);
+  await writeJson(path.join(DATA_DIR, 'bestiary.json'), bestiaryResult.data);
+  console.log(
+    `[bestiary] enemies=${bestiaryResult.data.total}, factions=${bestiaryResult.data.factions.length}, enemiesWithResources=${bestiaryResult.data.summary.enemiesWithResources}, resourcesWithEnemies=${bestiaryResult.data.summary.resourcesWithEnemies}`,
+  );
 
   const vault = buildVault(allDetails, buildDate);
   await writeJson(path.join(DATA_DIR, 'vault.json'), vault);

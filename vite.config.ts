@@ -64,6 +64,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,webmanifest,woff2}'],
+        // Иконки бестиария (≈950 файлов) не кладём в precache, чтобы не раздувать
+        // установку/обновление service worker; они кешируются при первом просмотре.
+        globIgnores: ['bestiary-icons/**'],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
@@ -85,6 +88,16 @@ export default defineConfig({
             // Живые активности — только сеть; приложение само хранит последний снимок в localStorage.
             urlPattern: /^https:\/\/api\.warframestat\.us\//,
             handler: 'NetworkOnly',
+          },
+          {
+            // Иконки врагов из бестиария — CacheFirst, после первого просмотра доступны офлайн.
+            urlPattern: /\/bestiary-icons\/.*\.webp$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'wf-bestiary-icons-v1',
+              expiration: { maxEntries: 1000, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
           },
           {
             // Прокси маркета (Vite dev или Cloudflare Worker) — только сеть, кэширует Worker.

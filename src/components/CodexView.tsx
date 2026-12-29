@@ -19,6 +19,8 @@ import { ItemModal } from './ItemModal';
 
 interface Props {
   onOpenMarket: (seed: { name: string; nameRu: string }) => void;
+  /** Переход из карточки ресурса к мобу в бестиарии. */
+  onOpenBestiary: (id: string) => void;
 }
 
 /** Сколько предметов показываем сразу; остальные открываются кнопками «Развернуть» и «Показать все». */
@@ -107,7 +109,7 @@ function CodexThumb({ item }: { item: SearchIndexItem }) {
   );
 }
 
-export function CodexView({ onOpenMarket }: Props) {
+export function CodexView({ onOpenMarket, onOpenBestiary }: Props) {
   const [index, setIndex] = useState<SearchIndexItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -514,6 +516,7 @@ export function CodexView({ onOpenMarket }: Props) {
           error={detailError}
           onClose={closeModal}
           onOpenItem={handleLinkedItem}
+          onOpenBestiary={onOpenBestiary}
           onBack={backEntry ? handleBack : undefined}
           backLabel={backEntry ? itemLabel(backEntry.item) : undefined}
           onOpenMarket={(seed) => {

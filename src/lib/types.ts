@@ -1,4 +1,4 @@
-export type TabId = 'activities' | 'search' | 'vault' | 'market' | 'calculator' | 'patches' | 'changes';
+export type TabId = 'activities' | 'search' | 'bestiary' | 'vault' | 'market' | 'calculator' | 'patches' | 'changes';
 
 export type LocaleCode = 'ru' | 'uk' | 'de' | 'fr' | 'es' | 'it' | 'pl' | 'pt' | 'ja' | 'ko' | 'zh' | 'tc' | 'tr' | 'th';
 
@@ -72,6 +72,70 @@ export interface DropEntry {
   chance: number;
 }
 
+/** Ссылка из карточки ресурса на моба, с которого он выпадает. */
+export interface EnemyDropRef {
+  id: string;
+  name: string;
+  faction: string;
+  factionLabel?: string;
+  chance: number;
+  amount?: number;
+}
+
+export interface BestiaryResourceDrop {
+  /** ID ресурса в Кодексе. */
+  id: string;
+  name: string;
+  nameRu: string;
+  chance: number;
+  amount?: number;
+}
+
+export interface BestiaryItemDrop {
+  name: string;
+  rarity: string | null;
+  chance: number;
+}
+
+export interface BestiaryEnemy {
+  id: string;
+  name: string;
+  faction: string;
+  /** Имя файла на WARFRAME Wiki (резервный источник картинки). */
+  image?: string | null;
+  /** Локальная миниатюра в public/. */
+  localIcon?: string | null;
+  description?: string;
+  health: number | null;
+  shield: number | null;
+  armor: number | null;
+  resourceDrops: BestiaryResourceDrop[];
+  modDrops?: BestiaryItemDrop[];
+  blueprintDrops?: BestiaryItemDrop[];
+}
+
+export interface BestiaryFaction {
+  id: string;
+  label: string;
+  count: number;
+}
+
+export interface BestiaryData {
+  generatedAt: string;
+  total: number;
+  summary: {
+    enemies: number;
+    factions: number;
+    enemiesWithResources: number;
+    resourcesWithEnemies: number;
+    resourcesTotal: number;
+  };
+  factions: BestiaryFaction[];
+  enemies: BestiaryEnemy[];
+  sources: { label: string; url: string }[];
+  notes: string[];
+}
+
 /** Рецепт крафта: ресурсы и параметры сборки. */
 export interface RecipeInfo {
   ingredients: RecipeIngredient[];
@@ -135,6 +199,8 @@ export interface ItemDetail {
   dropTotal: number;
   /** Как получить предмет, если он не выпадает из обычных таблиц дропа. */
   acquisition?: AcquisitionInfo;
+  /** Враги, с которых выпадает ресурс (только для раздела «Ресурсы»). */
+  enemyDrops?: EnemyDropRef[];
 }
 
 export interface PatchNoteSection {
