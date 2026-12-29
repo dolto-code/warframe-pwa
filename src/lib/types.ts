@@ -78,6 +78,8 @@ export interface RecipeInfo {
 }
 
 export interface RecipeIngredient {
+  /** ID предмета в базе — если у ингредиента есть собственная страница, на неё можно перейти. */
+  id?: string;
   name: string;
   count: number;
   /** Если ингредиент сам крафтится из чертежа — его рецепт. */
@@ -85,6 +87,8 @@ export interface RecipeIngredient {
 }
 
 export interface RecipeEntry {
+  /** ID предмета в базе — для перехода на страницу компонента или ресурса. */
+  id?: string;
   name: string;
   count: number;
   /** Ресурсы, необходимые для крафта этого компонента. */

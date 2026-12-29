@@ -293,7 +293,7 @@ function pickRecipe(candidates, resultType, nameHint) {
   return pool[0];
 }
 
-function buildRecipeContext({ exportRecipes, ruFull, componentsMap, rawByUid, resourceIds }) {
+function buildRecipeContext({ exportRecipes, ruFull, componentsMap, rawByUid, resourceIds, searchableIds }) {
   const byResult = buildRecipeIndex(exportRecipes);
   const nameCache = new Map();
   const nameOf = (id) => {
@@ -307,7 +307,7 @@ function buildRecipeContext({ exportRecipes, ruFull, componentsMap, rawByUid, re
     nameCache.set(id, name);
     return name;
   };
-  return { byResult, nameOf, rawByUid, resourceIds };
+  return { byResult, nameOf, rawByUid, resourceIds, searchableIds };
 }
 
 function buildRecipeInfo(resultId, depth, seen, ctx) {
@@ -321,7 +321,11 @@ function buildRecipeInfo(resultId, depth, seen, ctx) {
   const ingredients = [];
   for (const ing of recipe.ingredients) {
     if (!ing?.id || !(ing.count > 0)) continue;
-    const entry = { name: ctx.nameOf(ing.id), count: ing.count };
+    const entry = {
+      name: ctx.nameOf(ing.id),
+      count: ing.count,
+      ...(ctx.searchableIds?.has(ing.id) ? { id: ing.id } : {}),
+    };
     if (depth < MAX_RECIPE_DEPTH && !ctx.resourceIds.has(ing.id)) {
       const nested = buildRecipeInfo(ing.id, depth + 1, nextSeen, ctx);
       if (nested) entry.craft = nested;
@@ -346,6 +350,20 @@ function buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx })
   const directDrops = [...directKeys].flatMap((key) => lookupDrops(dropIndex, key)).sort(
     (a, b) => b.chance - a.chance || a.place.localeCompare(b.place),
   );
+  // Для части ресурсов (Феррит, Рубедо, Пластиды и др.) нет записей в таблицах наград,
+  // зато WFCD хранит их дроп прямо в карточке предмета — используем его как запасной источник.
+  if (cat.slug === 'resources' && !directDrops.length && Array.isArray(item.drops) && item.drops.length) {
+    directDrops.push(
+      ...item.drops
+        .map((d) => ({
+          place: stripMarkup(d.location || '').replace(/\s+/g, ' ').trim(),
+          rarity: d.rarity || null,
+          chance: Number(d.chance) || 0,
+        }))
+        .filter((d) => d.place && d.chance > 0)
+        .sort((a, b) => b.chance - a.chance || a.place.localeCompare(b.place)),
+    );
+  }
   const drops = [];
   let dropTotal = 0;
   const groupTitles = new Set();
@@ -370,7 +388,11 @@ function buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx })
       const label = compRu.name || COMPONENT_RU[compNameEn] || compNameEn;
       const count = comp.itemCount ?? 1;
       if (recipe.length < 12) {
-        const row = { name: label, count };
+        const row = {
+          name: label,
+          count,
+          ...(recipeCtx?.searchableIds?.has(comp.uniqueName) ? { id: comp.uniqueName } : {}),
+        };
         // «Чертеж» — основной чертёж предмета, его рецепт уже показан списком ниже.
         if (recipeCtx && compNameEn && compNameEn !== 'Blueprint' && !recipeCtx.resourceIds.has(comp.uniqueName)) {
           const craft = buildRecipeInfo(comp.uniqueName, 0, new Set([item.uniqueName]), recipeCtx);
@@ -459,7 +481,14 @@ function buildDetail(item, cat, { ruFull, componentsMap, dropIndex, recipeCtx })
       .filter((r) => r.name);
   }
 
-  if (recipe.length) parent.recipe = recipe.map((r) => ({ name: r.name, count: r.count, ...(r.craft ? { craft: r.craft } : {}) }));
+  if (recipe.length) {
+    parent.recipe = recipe.map((r) => ({
+      name: r.name,
+      count: r.count,
+      ...(r.id ? { id: r.id } : {}),
+      ...(r.craft ? { craft: r.craft } : {}),
+    }));
+  }
 
   parent.drops = drops;
   parent.dropTotal = dropTotal;
@@ -1188,7 +1217,41 @@ async function main() {
       if (it?.uniqueName && (it.type === 'Resource' || it.type === 'Misc')) resourceIds.add(it.uniqueName);
     }
   }
-  const recipeCtx = buildRecipeContext({ exportRecipes, ruFull, componentsMap, rawByUid, resourceIds });
+
+  // Ресурсы и материалы из Misc.json, которые встречаются в рецептах (базовые ресурсы,
+  // части рыб, самоцветы, адаптеры и т.п.), добавляем в раздел «Ресурсы». Без этого
+  // на них нельзя было бы перейти из рецепта и посмотреть источники добычи.
+  const categoryFileUids = new Set();
+  for (const cat of CATEGORIES) {
+    for (const file of cat.files) {
+      for (const it of raw[file] || []) if (it?.uniqueName) categoryFileUids.add(it.uniqueName);
+    }
+  }
+  const miscByUid = new Map((raw['Misc.json'] || []).filter((it) => it?.uniqueName).map((it) => [it.uniqueName, it]));
+  const extraResourceIds = new Set();
+  for (const recipe of Object.values(exportRecipes || {})) {
+    if (!recipe || !Array.isArray(recipe.ingredients)) continue;
+    for (const ing of recipe.ingredients) {
+      const id = ing?.ItemType;
+      if (id && miscByUid.has(id) && !categoryFileUids.has(id)) extraResourceIds.add(id);
+    }
+  }
+  const extraResources = [...extraResourceIds]
+    .map((id) => miscByUid.get(id))
+    .filter(Boolean)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'en'));
+  const searchableIds = new Set(categoryFileUids);
+  for (const it of extraResources) searchableIds.add(it.uniqueName);
+  console.log(`[resources] дополнительно из Misc.json: ${extraResources.length}`);
+
+  const recipeCtx = buildRecipeContext({
+    exportRecipes,
+    ruFull,
+    componentsMap,
+    rawByUid,
+    resourceIds,
+    searchableIds,
+  });
   // Источники получения (квесты, заказы, торговцы, Додзё, Маркет) — собираются
   // скриптом scripts/build-acquisition.mjs из официальных патч-ноутов и вики.
   const acquisitionFile = path.join(ROOT, 'scripts', 'data', 'acquisition.json');
@@ -1203,6 +1266,7 @@ async function main() {
   for (const cat of CATEGORIES) {
     const details = [];
     let sourceItems = cat.files.flatMap((file) => raw[file] || []);
+    if (cat.slug === 'resources') sourceItems = [...sourceItems, ...extraResources];
     if (cat.slug === 'mods') {
       // В данных WFCD один и тот же мод встречается в вариантах Beginner / Intermediate / Expert.
       // Оставляем канонический вариант (как в игре), чтобы не дублировать «Serration» трижды.

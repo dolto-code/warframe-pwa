@@ -7,10 +7,12 @@ import { typeLabel } from '../lib/labels';
 import { normalizeText } from '../lib/search';
 import { resolveResurgence, rotationItems } from '../lib/vault';
 import { Icon } from './Icon';
-import { ItemModal } from './SearchView';
+import { ItemModal } from './ItemModal';
 
 interface Props {
   onOpenMarket: (seed: { name: string; nameRu: string }) => void;
+  /** Переход из рецепта к ресурсу: открываем его карточку в Кодексе. */
+  onOpenCodexItem?: (id: string) => void;
 }
 
 const VAULT_ICON_BASE = `${import.meta.env.BASE_URL}vault-icons/`;
@@ -34,7 +36,7 @@ function fmtDateTime(iso: string | null | undefined): string {
   return d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export function VaultView({ onOpenMarket }: Props) {
+export function VaultView({ onOpenMarket, onOpenCodexItem }: Props) {
   const [data, setData] = useState<VaultData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -438,6 +440,14 @@ export function VaultView({ onOpenMarket }: Props) {
           loading={detailLoading}
           error={detailError}
           onClose={() => setSelected(null)}
+          onOpenItem={
+            onOpenCodexItem
+              ? (id) => {
+                  setSelected(null);
+                  onOpenCodexItem(id);
+                }
+              : undefined
+          }
           onOpenMarket={(seed) => {
             setSelected(null);
             onOpenMarket(seed);

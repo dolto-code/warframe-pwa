@@ -25,7 +25,7 @@ export function PatchesView() {
       setData(notes);
       setExpanded((prev) => prev || notes.notes[0]?.id || null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить патч-ноуты');
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить новости');
     } finally {
       setLoading(false);
     }
@@ -38,7 +38,7 @@ export function PatchesView() {
   if (loading) {
     return (
       <div class="view">
-        <div class="view-head"><div><h1>Патч-ноуты</h1><p class="view-sub">Обновления и хотфиксы Warframe на русском</p></div></div>
+        <div class="view-head"><div><h1>Новости</h1><p class="view-sub">Обновления, хотфиксы и события Warframe на русском</p></div></div>
         <div class="skeleton-line" />
         {[0, 1, 2, 3].map((i) => <div class="skeleton-card" key={i} />)}
         <div class="loading-line"><span class="spinner" /> Загружаем заметки…</div>
@@ -49,10 +49,10 @@ export function PatchesView() {
   if (error || !data) {
     return (
       <div class="view">
-        <div class="view-head"><div><h1>Патч-ноуты</h1><p class="view-sub">Обновления и хотфиксы Warframe на русском</p></div></div>
+        <div class="view-head"><div><h1>Новости</h1><p class="view-sub">Обновления, хотфиксы и события Warframe на русском</p></div></div>
         <div class="state-panel error-panel">
           <Icon name="warning" size={28} />
-          <h3>Не удалось загрузить патч-ноуты</h3>
+        <h3>Не удалось загрузить новости</h3>
           <p>{error || 'Неизвестная ошибка'}</p>
           <button class="btn btn-primary" type="button" onClick={() => void load()}><Icon name="refresh" size={16} /> Повторить</button>
         </div>
@@ -64,8 +64,8 @@ export function PatchesView() {
     <div class="view">
       <div class="view-head">
         <div>
-          <h1>Патч-ноуты</h1>
-          <p class="view-sub">Обновления и хотфиксы Warframe на русском. Перевод машинный; оригинал всегда доступен.</p>
+          <h1>Новости</h1>
+          <p class="view-sub">Обновления, хотфиксы и события Warframe на русском. Перевод машинный; оригинал всегда доступен.</p>
         </div>
         <div class="head-actions">
           <span class="updated-at">Сборка: {formatDate(data.generatedAt)}</span>
@@ -140,7 +140,7 @@ export function PatchesView() {
       )}
 
       <p class="foot-note">
-        Патч-ноуты собираются на этапе сборки из <a href="https://www.npmjs.com/package/@wfcd/patchlogs" target="_blank" rel="noopener noreferrer">@wfcd/patchlogs</a> (MIT),
+        Новости собираются на этапе сборки из <a href="https://www.npmjs.com/package/@wfcd/patchlogs" target="_blank" rel="noopener noreferrer">@wfcd/patchlogs</a> (MIT),
         перевод выполняется там же и кладётся в статический JSON — ключи переводчика не попадают в браузер.
       </p>
     </div>

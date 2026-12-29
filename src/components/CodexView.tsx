@@ -1,0 +1,450 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ItemDetail, SearchIndexItem } from '../lib/types';
+import { loadCategoryItems, loadSearchIndex } from '../lib/data';
+import { searchItems } from '../lib/search';
+import { CODEX_BLOCKS, findCodexBlock, itemsCountLabel, type CodexBlock } from '../lib/codex';
+import { catLabel, typeLabel } from '../lib/labels';
+import { Icon } from './Icon';
+import { ItemModal } from './ItemModal';
+
+interface Props {
+  onOpenMarket: (seed: { name: string; nameRu: string }) => void;
+}
+
+/** Сколько предметов показываем сразу; остальные открываются кнопками «Развернуть» и «Показать все». */
+const PAGE_SIZE = 10;
+
+function itemLabel(item: SearchIndexItem): string {
+  return item.names.ru || item.name;
+}
+
+function readHashParams(): URLSearchParams {
+  try {
+    return new URLSearchParams(window.location.hash.split('?')[1] || '');
+  } catch {
+    return new URLSearchParams();
+  }
+}
+
+/** Меняем hash без перезагрузки и без события hashchange — вкладка остаётся «Кодексом». */
+function replaceCodexHash(params: { cat?: string | null; q?: string; item?: string }): void {
+  const search = new URLSearchParams();
+  if (params.cat) search.set('cat', params.cat);
+  if (params.q) search.set('q', params.q);
+  if (params.item) search.set('item', params.item);
+  const qs = search.toString();
+  try {
+    window.history.replaceState(null, '', `#/search${qs ? `?${qs}` : ''}`);
+  } catch {
+    /* ignore */
+  }
+}
+
+interface InitialState {
+  cat: string | null;
+  q: string;
+}
+
+function readInitialState(): InitialState {
+  const params = readHashParams();
+  const cat = findCodexBlock(params.get('cat'))?.slug || null;
+  // При глубокой ссылке на предмет сначала открываем его раздел, а карточку покажем после загрузки индекса.
+  const q = params.get('item') ? '' : params.get('q') || '';
+  return { cat, q };
+}
+
+export function CodexView({ onOpenMarket }: Props) {
+  const [index, setIndex] = useState<SearchIndexItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [initial] = useState(readInitialState);
+  const [blockSlug, setBlockSlug] = useState<string | null>(initial.cat);
+  const [query, setQuery] = useState(initial.q);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [selected, setSelected] = useState<SearchIndexItem | null>(null);
+  const [backStack, setBackStack] = useState<SearchIndexItem[]>([]);
+  const [detail, setDetail] = useState<ItemDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const detailCache = useRef(new Map<string, ItemDetail>());
+  const detailRequest = useRef(0);
+  const deepLinkHandled = useRef(false);
+
+  const block = findCodexBlock(blockSlug);
+
+  const load = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      setIndex(await loadSearchIndex());
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Не удалось загрузить базу предметов');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const openItem = async (item: SearchIndexItem, push = false) => {
+    const request = ++detailRequest.current;
+    if (push && selected && selected.id !== item.id) {
+      setBackStack((stack) => [...stack, selected]);
+    }
+    setSelected(item);
+    replaceCodexHash({ item: item.id });
+
+    const cached = detailCache.current.get(item.id);
+    if (cached) {
+      setDetail(cached);
+      setDetailError(null);
+      setDetailLoading(false);
+      return;
+    }
+    setDetail(null);
+    setDetailError(null);
+    setDetailLoading(true);
+    try {
+      const items = await loadCategoryItems(item.cat);
+      const found = items.get(item.id);
+      if (!found) throw new Error('Предмет не найден в локальной базе');
+      detailCache.current.set(item.id, found);
+      if (request !== detailRequest.current) return;
+      setDetail(found);
+    } catch (err) {
+      if (request !== detailRequest.current) return;
+      setDetailError(err instanceof Error ? err.message : 'Ошибка загрузки карточки');
+    } finally {
+      if (request === detailRequest.current) setDetailLoading(false);
+    }
+  };
+
+  // Глубокие ссылки: #/search?item=<uniqueName>.
+  useEffect(() => {
+    if (!index || deepLinkHandled.current) return;
+    deepLinkHandled.current = true;
+    const itemId = readHashParams().get('item');
+    if (!itemId) return;
+    const found = index.find((i) => i.id === itemId);
+    if (found) {
+      setBlockSlug(found.cat);
+      setQuery('');
+      setVisibleCount(PAGE_SIZE);
+      void openItem(found);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index]);
+
+  // Синхронизация с адресной строкой: внешние ссылки, кнопки «назад/вперёд»
+  // браузера и переходы из Хранилища к ресурсу. Свои замены hash делаем через
+  // replaceState, поэтому этот обработчик срабатывает только на внешние изменения.
+  useEffect(() => {
+    const onHash = () => {
+      if (!window.location.hash.startsWith('#/search')) return;
+      const params = readHashParams();
+      const itemId = params.get('item');
+      if (itemId) {
+        if (!index) return;
+        const found = index.find((i) => i.id === itemId);
+        if (!found || found.id === selected?.id) return;
+        setBackStack([]);
+        setBlockSlug(found.cat);
+        setQuery('');
+        setVisibleCount(PAGE_SIZE);
+        void openItem(found);
+        return;
+      }
+      setSelected(null);
+      setBackStack([]);
+      setBlockSlug(findCodexBlock(params.get('cat'))?.slug || null);
+      setQuery(params.get('q') || '');
+      setVisibleCount(PAGE_SIZE);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, selected]);
+
+  const closeModal = useCallback(() => {
+    setSelected(null);
+    setBackStack([]);
+    replaceCodexHash({ cat: blockSlug, q: query.trim() });
+  }, [blockSlug, query]);
+
+  const openBlock = (block: CodexBlock) => {
+    setBlockSlug(block.slug);
+    setQuery('');
+    setVisibleCount(PAGE_SIZE);
+    replaceCodexHash({ cat: block.slug });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const goHome = () => {
+    setBlockSlug(null);
+    setQuery('');
+    setVisibleCount(PAGE_SIZE);
+    replaceCodexHash({});
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleLinkedItem = (id: string) => {
+    if (!index || id === selected?.id) return;
+    const found = index.find((i) => i.id === id);
+    if (found) void openItem(found, true);
+  };
+
+  const handleBack = () => {
+    const prev = backStack[backStack.length - 1];
+    if (!prev) return;
+    setBackStack((stack) => stack.slice(0, -1));
+    void openItem(prev);
+  };
+
+  // При смене запроса или раздела снова показываем первые 10 предметов.
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [query, blockSlug]);
+
+  const blockCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (index) {
+      for (const item of index) counts.set(item.cat, (counts.get(item.cat) || 0) + 1);
+    }
+    return counts;
+  }, [index]);
+
+  const outcome = useMemo(() => {
+    if (!index) return null;
+    const q = query.trim();
+    if (blockSlug) {
+      if (q) return searchItems(index, q, blockSlug, index.length);
+      const list = index
+        .filter((item) => item.cat === blockSlug)
+        .sort((a, b) => itemLabel(a).localeCompare(itemLabel(b), 'ru') || a.name.localeCompare(b.name));
+      return { items: list, total: list.length };
+    }
+    if (q) return searchItems(index, q, 'all', index.length);
+    return null;
+  }, [index, query, blockSlug]);
+
+  const visibleItems = outcome ? outcome.items.slice(0, visibleCount) : [];
+  const hasMore = outcome ? visibleItems.length < outcome.total : false;
+  const blockCount = block ? blockCounts.get(block.slug) || 0 : 0;
+  const backItem = backStack[backStack.length - 1];
+
+  if (loading) {
+    return (
+      <div class="view codex-view">
+        <div class="view-head">
+          <div>
+            <h1>Кодекс</h1>
+            <p class="view-sub">База знаний Тэнно: разделы, предметы, рецепты и источники добычи</p>
+          </div>
+        </div>
+        <div class="codex-grid codex-grid-skeleton">
+          {[0, 1, 2, 3, 4, 5].map((i) => <div class="skeleton-card codex-skeleton-card" key={i} />)}
+        </div>
+        <div class="loading-line"><span class="spinner" /> Загружаем Кодекс…</div>
+      </div>
+    );
+  }
+
+  if (loadError || !index) {
+    return (
+      <div class="view codex-view">
+        <div class="view-head">
+          <div>
+            <h1>Кодекс</h1>
+            <p class="view-sub">База знаний Тэнно: разделы, предметы, рецепты и источники добычи</p>
+          </div>
+        </div>
+        <div class="state-panel error-panel">
+          <Icon name="warning" size={28} />
+          <h3>База предметов не загрузилась</h3>
+          <p>{loadError || 'Неизвестная ошибка'}</p>
+          <button class="btn btn-primary" type="button" onClick={() => void load()}><Icon name="refresh" size={16} /> Повторить</button>
+        </div>
+      </div>
+    );
+  }
+
+  const searching = query.trim().length > 0;
+  const showBlocks = !block && !searching;
+
+  return (
+    <div class="view codex-view">
+      <div class="view-head">
+        <div>
+          <h1>Кодекс</h1>
+          <p class="view-sub">
+            {block
+              ? `Раздел «${block.title}»: ${itemsCountLabel(blockCount)}. Ищите внутри раздела или разверните список целиком.`
+              : 'База знаний Тэнно: выбирайте раздел, ищите предметы внутри блока и открывайте карточки с характеристиками, рецептами и источниками добычи.'}
+          </p>
+        </div>
+        {block ? (
+          <div class="head-actions">
+            <button class="btn btn-ghost" type="button" onClick={goHome}>
+              <Icon name="arrowLeft" size={16} /> Все разделы
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {block ? (
+        <div class="codex-banner">
+          <div class="codex-banner-text">
+            <span class="codex-banner-kicker">Раздел Кодекса · {block.kicker}</span>
+            <h2>{block.title}</h2>
+            <p>{block.description}</p>
+            <span class="codex-banner-count">{itemsCountLabel(blockCount)}</span>
+          </div>
+          <img class="codex-banner-cover" src={block.cover} alt="" width="960" height="540" />
+        </div>
+      ) : null}
+
+      <div class="search-box codex-search">
+        <Icon name="search" size={20} />
+        <input
+          type="search"
+          value={query}
+          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+          placeholder={block ? `Поиск в разделе «${block.title}»…` : 'Поиск по всему Кодексу: Некрос Прайм, Braton Prime, Зазубрины, Axi A1…'}
+          aria-label={block ? `Поиск в разделе «${block.title}»` : 'Поиск по Кодексу'}
+          autoComplete="off"
+          spellcheck={false}
+        />
+        {query ? (
+          <button class="icon-btn" type="button" aria-label="Очистить поиск" onClick={() => setQuery('')}>
+            <Icon name="close" size={18} />
+          </button>
+        ) : null}
+      </div>
+
+      {showBlocks ? (
+        <>
+          <div class="codex-section-head">
+            <div>
+              <h2>Разделы Кодекса</h2>
+              <p class="codex-section-sub">Выберите блок — внутри можно искать по разделу и развернуть список полностью.</p>
+            </div>
+            <span class="codex-section-meta">{CODEX_BLOCKS.length} разделов · {itemsCountLabel(index.length)}</span>
+          </div>
+          <div class="codex-grid">
+            {CODEX_BLOCKS.map((b) => {
+              const count = blockCounts.get(b.slug) || 0;
+              return (
+                <button
+                  key={b.slug}
+                  type="button"
+                  class="codex-card"
+                  onClick={() => openBlock(b)}
+                  aria-label={`Открыть раздел «${b.title}» — ${itemsCountLabel(count)}`}
+                >
+                  <span class="codex-card-media">
+                    <img src={b.cover} alt="" width="960" height="540" loading="lazy" />
+                    <span class="codex-card-kicker">{b.kicker}</span>
+                    <span class="codex-card-count">{itemsCountLabel(count)}</span>
+                  </span>
+                  <span class="codex-card-body">
+                    <span class="codex-card-title-row">
+                      <span class="codex-card-title">{b.title}</span>
+                      <span class="codex-card-arrow" aria-hidden="true"><Icon name="chevronRight" size={18} /></span>
+                    </span>
+                    <span class="codex-card-desc">{b.description}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : outcome ? (
+        outcome.total === 0 ? (
+          <div class="state-panel">
+            <Icon name="search" size={28} />
+            <h3>{block ? `В разделе «${block.title}» ничего не найдено` : 'Ничего не найдено'}</h3>
+            <p>
+              Проверь написание или попробуй другое название — можно искать на русском или английском. Например, «Некрос Прайм» или «Serration».
+            </p>
+            {block ? (
+              <button class="btn btn-ghost" type="button" onClick={goHome}>
+                <Icon name="arrowLeft" size={16} /> Ко всем разделам
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <div class="result-meta">
+              {searching
+                ? `Найдено: ${outcome.total}`
+                : block
+                  ? `В разделе: ${outcome.total}`
+                  : `Все предметы: ${outcome.total}`}
+              {' · '}показано {visibleItems.length} из {outcome.total}
+            </div>
+            <ul class="result-list codex-results">
+              {visibleItems.map((item) => (
+                <li key={item.id}>
+                  <button type="button" class="result-item" onClick={() => void openItem(item)}>
+                    <span class="result-main">
+                      <span class="result-name">{itemLabel(item)}</span>
+                      {item.names.ru && item.name !== item.names.ru ? <span class="result-latin">{item.name}</span> : null}
+                    </span>
+                    <span class="result-tags">
+                      {!block ? <span class="badge">{catLabel(item.cat)}</span> : null}
+                      {item.type ? <span class="badge badge-muted">{typeLabel(item.type)}</span> : null}
+                    </span>
+                    <Icon name="chevronRight" size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {hasMore ? (
+              <div class="load-more-wrap">
+                <button
+                  type="button"
+                  class="btn btn-ghost load-more-btn"
+                  onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                >
+                  Развернуть <Icon name="chevronDown" size={16} />
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost load-more-btn load-all-btn"
+                  onClick={() => setVisibleCount(outcome.total)}
+                >
+                  Показать все ({outcome.total})
+                </button>
+                <span class="muted small">
+                  ещё {Math.min(PAGE_SIZE, outcome.total - visibleItems.length)} из {outcome.total - visibleItems.length}
+                </span>
+              </div>
+            ) : (
+              <div class="load-more-wrap load-more-done muted small">Показаны все {outcome.total} предметов</div>
+            )}
+          </>
+        )
+      ) : null}
+
+      {selected ? (
+        <ItemModal
+          item={selected}
+          detail={detail}
+          loading={detailLoading}
+          error={detailError}
+          onClose={closeModal}
+          onOpenItem={handleLinkedItem}
+          onBack={backItem ? handleBack : undefined}
+          backLabel={backItem ? itemLabel(backItem) : undefined}
+          onOpenMarket={(seed) => {
+            setSelected(null);
+            setBackStack([]);
+            onOpenMarket(seed);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

@@ -283,7 +283,7 @@ export function ActivitiesView() {
       <div class="view">
         <div class="view-head">
           <div>
-            <h1>Активности</h1>
+            <h1>Центр активностей</h1>
             <p class="view-sub">Циклы, разломы, тревоги и события Warframe в реальном времени</p>
           </div>
         </div>
@@ -300,7 +300,7 @@ export function ActivitiesView() {
       <div class="view">
         <div class="view-head">
           <div>
-            <h1>Активности</h1>
+            <h1>Центр активностей</h1>
             <p class="view-sub">Циклы, разломы, тревоги и события Warframe в реальном времени</p>
           </div>
         </div>
@@ -321,7 +321,7 @@ export function ActivitiesView() {
     <div class="view">
       <div class="view-head">
         <div>
-          <h1>Активности</h1>
+          <h1>Центр активностей</h1>
           <p class="view-sub">Циклы, разломы, тревоги и события Warframe в реальном времени</p>
         </div>
         <div class="head-actions">

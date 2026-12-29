@@ -33,7 +33,7 @@ const names = (items: SearchIndexItem[]) => items.map((i) => i.name);
 
 describe('сгенерированный датасет предметов', () => {
   it('индекс, meta и категории согласованы', () => {
-    expect(meta.totalItems).toBeGreaterThan(4000);
+    expect(meta.totalItems).toBeGreaterThanOrEqual(4255);
     expect(meta.totalItems).toBe(index.length);
     expect(names(index)).toContain('Nekros Prime');
     expect(names(index)).toContain('Braton Prime');
@@ -97,6 +97,56 @@ describe('сгенерированный датасет предметов', () 
     // Основной чертёж и обычный ресурс не раскрываются: их рецепт не нужен для сборки.
     expect(rows.get('Чертеж')?.craft).toBeFalsy();
     expect(rows.get('Элемент питания Орокин')?.craft).toBeFalsy();
+  });
+
+  it('ресурсы из рецептов стали страницами Кодекса и получили источники добычи', () => {
+    const resources = readData<ItemDetail[]>('items/resources.json');
+    const byId = new Map(resources.map((r) => [r.id, r]));
+    const indexById = new Map(index.map((i) => [i.id, i]));
+    const baseResources: [string, string][] = [
+      ['Morphics', '/Lotus/Types/Items/MiscItems/Morphic'],
+      ['Ferrite', '/Lotus/Types/Items/MiscItems/Ferrite'],
+      ['Rubedo', '/Lotus/Types/Items/MiscItems/Rubedo'],
+      ['Orokin Cell', '/Lotus/Types/Items/MiscItems/OrokinCell'],
+      ['Salvage', '/Lotus/Types/Items/MiscItems/Salvage'],
+      ['Neural Sensors', '/Lotus/Types/Items/MiscItems/NeuralSensor'],
+      ['Polymer Bundle', '/Lotus/Types/Items/MiscItems/PolymerBundle'],
+      ['Control Module', '/Lotus/Types/Items/MiscItems/ControlModule'],
+      ['Alloy Plate', '/Lotus/Types/Items/MiscItems/AlloyPlate'],
+      ['Plastids', '/Lotus/Types/Items/MiscItems/Plastids'],
+      ['Nano Spores', '/Lotus/Types/Items/MiscItems/Nanospores'],
+      ['Circuits', '/Lotus/Types/Items/MiscItems/Circuits'],
+      ['Cryotic', '/Lotus/Types/Items/MiscItems/Cryotic'],
+      ['Gallium', '/Lotus/Types/Items/MiscItems/Gallium'],
+      ['Argon Crystal', '/Lotus/Types/Items/MiscItems/ArgonCrystal'],
+    ];
+    expect(resources.length).toBeGreaterThanOrEqual(460);
+    for (const [name, id] of baseResources) {
+      const res = byId.get(id);
+      expect(res, name).toBeTruthy();
+      expect(res?.name).toBe(name);
+      expect(res?.cat).toBe('resources');
+      expect(indexById.get(id)?.cat).toBe('resources');
+      expect(res?.drops.length, `${name}: должны быть источники добычи`).toBeGreaterThan(0);
+      expect(res?.drops.some((d) => d.chance > 0 && d.chance <= 100), name).toBe(true);
+    }
+
+    // В рецепте Аша ресурсы ссылаются на свои страницы, а у компонентов (без страницы) id нет.
+    const ash = warframes.find((w) => w.name === 'Ash')!;
+    const chassis = ash.recipe!.find((r) => r.name === 'Каркас')!;
+    expect(chassis.craft?.ingredients.map((i) => i.name)).toEqual(['Морфиды', 'Феррит', 'Рубедо']);
+    for (const ing of chassis.craft!.ingredients) {
+      expect(ing.id, ing.name).toBeTruthy();
+      expect(byId.get(ing.id!), ing.name).toBeTruthy();
+    }
+    expect(chassis.id).toBeUndefined();
+    expect(ash.recipe!.find((r) => r.name === 'Элемент питания Орокин')?.id).toBe('/Lotus/Types/Items/MiscItems/OrokinCell');
+
+    // Крафтящиеся ингредиенты (оружие) тоже ведут на свою страницу.
+    const akjagara = allItemDetails.find((i) => i.name === 'Akjagara')!;
+    const akbolto = akjagara.recipe!.find((r) => r.name === 'Акболто')!;
+    expect(akbolto.id).toBe('/Lotus/Weapons/Tenno/Akimbo/AkimboBolto');
+    expect(indexById.has(akbolto.id!)).toBe(true);
   });
 
   it('вложенные рецепты корректны и поддерживают несколько уровней', () => {

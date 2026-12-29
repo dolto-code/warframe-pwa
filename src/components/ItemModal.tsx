@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ItemDetail, RecipeInfo, SearchIndexItem } from '../lib/types';
-import { loadCategoryItems, loadSearchIndex } from '../lib/data';
-import { SEARCH_FILTERS, matchesFilter, searchItems } from '../lib/search';
 import {
   catLabel,
   elementLabel,
@@ -13,13 +11,6 @@ import {
 } from '../lib/labels';
 import { fmtInt, fmtNum, fmtPercent } from '../lib/format';
 import { Icon } from './Icon';
-
-interface Props {
-  onOpenMarket: (seed: { name: string; nameRu: string }) => void;
-}
-
-/** Сколько предметов показываем сразу; остальные — по кнопке «Развернуть». */
-const PAGE_SIZE = 10;
 
 function itemLabel(item: SearchIndexItem): string {
   return item.names.ru || item.name;
@@ -48,36 +39,83 @@ function buildTimeText(seconds: number): string {
   return `${Number.isInteger(days) ? days : days.toFixed(1)} дн.`;
 }
 
+interface RecipeRowData {
+  id?: string;
+  name: string;
+  count: number;
+  craft?: RecipeInfo;
+}
+
+/** Строка рецепта: название ресурса кликабельно, если у него есть страница в Кодексе. */
+function RecipeRow({
+  entry,
+  depth,
+  onOpenItem,
+}: {
+  entry: RecipeRowData;
+  depth: number;
+  onOpenItem?: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const clickable = Boolean(entry.id && onOpenItem);
+
+  return (
+    <li class={depth === 0 ? 'recipe-item' : 'recipe-ingredient'}>
+      <div class={`recipe-row${entry.craft ? ' recipe-row-craftable' : ''}${clickable ? ' recipe-row-link' : ''}`}>
+        <span class="recipe-name">
+          {clickable ? (
+            <button
+              class="recipe-link"
+              type="button"
+              onClick={() => onOpenItem?.(entry.id!)}
+              title="Открыть страницу с источниками добычи"
+              aria-label={`Открыть страницу: ${entry.name}`}
+            >
+              <span>{entry.name}</span>
+              <Icon name="chevronRight" size={13} />
+            </button>
+          ) : (
+            entry.name
+          )}
+        </span>
+        <span class="recipe-side">
+          <b>×{fmtInt(entry.count)}</b>
+          {entry.craft ? (
+            <button
+              type="button"
+              class="recipe-toggle"
+              aria-expanded={open}
+              aria-label={`${open ? 'Свернуть' : 'Развернуть'} рецепт: ${entry.name}`}
+              onClick={() => setOpen((v) => !v)}
+            >
+              <span class="label-closed">Развернуть</span>
+              <span class="label-open">Свернуть</span>
+              <Icon name="chevronDown" size={14} />
+            </button>
+          ) : null}
+        </span>
+      </div>
+      {entry.craft && open ? <RecipeDetails recipe={entry.craft} depth={depth} onOpenItem={onOpenItem} /> : null}
+    </li>
+  );
+}
+
 /** Раскрывающийся список ингредиентов; вложенные чертежи тоже можно раскрыть. */
-function RecipeDetails({ recipe, depth = 0 }: { recipe: RecipeInfo; depth?: number }) {
+function RecipeDetails({
+  recipe,
+  depth = 0,
+  onOpenItem,
+}: {
+  recipe: RecipeInfo;
+  depth?: number;
+  onOpenItem?: (id: string) => void;
+}) {
   return (
     <div class={`recipe-craft ${depth > 0 ? 'recipe-craft-nested' : ''}`}>
       {depth === 0 ? <div class="recipe-craft-label">Нужно для крафта</div> : null}
       <ul class="recipe-ingredients">
         {recipe.ingredients.map((ing, i) => (
-          <li key={`${ing.name}-${i}`}>
-            {ing.craft ? (
-              <details class="recipe-details recipe-sub">
-                <summary class="recipe-row">
-                  <span class="recipe-name">{ing.name}</span>
-                  <span class="recipe-side">
-                    <b>×{fmtInt(ing.count)}</b>
-                    <span class="recipe-toggle">
-                      <span class="label-closed">Развернуть</span>
-                      <span class="label-open">Свернуть</span>
-                      <Icon name="chevronDown" size={14} />
-                    </span>
-                  </span>
-                </summary>
-                <RecipeDetails recipe={ing.craft} depth={depth + 1} />
-              </details>
-            ) : (
-              <div class="recipe-row">
-                <span class="recipe-name">{ing.name}</span>
-                <span class="recipe-side"><b>×{fmtInt(ing.count)}</b></span>
-              </div>
-            )}
-          </li>
+          <RecipeRow key={`${ing.name}-${i}`} entry={ing} depth={depth + 1} onOpenItem={onOpenItem} />
         ))}
       </ul>
       {recipe.credits || recipe.buildTime ? (
@@ -97,15 +135,24 @@ export function ItemModal({
   error,
   onClose,
   onOpenMarket,
+  onOpenItem,
+  onBack,
+  backLabel,
 }: {
   item: SearchIndexItem;
   detail: ItemDetail | null;
   loading: boolean;
   error: string | null;
   onClose: () => void;
-  onOpenMarket: Props['onOpenMarket'];
+  onOpenMarket: (seed: { name: string; nameRu: string }) => void;
+  /** Переход к связанному ресурсу или компоненту внутри приложения. */
+  onOpenItem?: (id: string) => void;
+  /** Возврат к предыдущей карточке (например, от ресурса к рецепту). */
+  onBack?: () => void;
+  backLabel?: string;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -121,8 +168,15 @@ export function ItemModal({
     };
   }, [onClose]);
 
+  // При переходе по рецепту (ресурс → другой ресурс) возвращаем содержимое карточки к началу.
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+  }, [item.id]);
+
   const d = detail;
   const title = d?.nameRu || itemLabel(item);
+  const hasRecipeLinks = Boolean(d?.recipe?.some((r) => r.id));
+  const hasCraftable = Boolean(d?.recipe?.some((r) => r.craft));
 
   return (
     <div class="modal-backdrop" role="presentation" onClick={onClose}>
@@ -170,7 +224,7 @@ export function ItemModal({
           </button>
         </div>
 
-        <div class="modal-body">
+        <div class="modal-body" ref={bodyRef}>
           {loading ? (
             <div class="loading-line"><span class="spinner" /> Загружаем карточку…</div>
           ) : error ? (
@@ -265,34 +319,15 @@ export function ItemModal({
                   <h3>Рецепт</h3>
                   <ul class="recipe-list">
                     {d.recipe.map((r, i) => (
-                      <li class="recipe-item" key={`${r.name}-${i}`}>
-                        {r.craft ? (
-                          <details class="recipe-details">
-                            <summary class="recipe-row">
-                              <span class="recipe-name">{r.name}</span>
-                              <span class="recipe-side">
-                                <b>×{fmtInt(r.count)}</b>
-                                <span class="recipe-toggle">
-                                  <span class="label-closed">Развернуть</span>
-                                  <span class="label-open">Свернуть</span>
-                                  <Icon name="chevronDown" size={14} />
-                                </span>
-                              </span>
-                            </summary>
-                            <RecipeDetails recipe={r.craft} />
-                          </details>
-                        ) : (
-                          <div class="recipe-row">
-                            <span class="recipe-name">{r.name}</span>
-                            <span class="recipe-side"><b>×{fmtInt(r.count)}</b></span>
-                          </div>
-                        )}
-                      </li>
+                      <RecipeRow key={`${r.name}-${i}`} entry={r} depth={0} onOpenItem={onOpenItem} />
                     ))}
                   </ul>
-                  {d.recipe.some((r) => r.craft) ? (
+                  {hasRecipeLinks || hasCraftable ? (
                     <p class="muted small recipe-hint">
-                      Нажмите «Развернуть» у компонента, чтобы увидеть ресурсы и стоимость его крафта.
+                      {hasRecipeLinks
+                        ? 'Названия ресурсов кликабельны — откроется их страница с местами добычи и шансами.'
+                        : 'Нажмите «Развернуть» у компонента, чтобы увидеть ресурсы и стоимость его крафта.'}
+                      {hasRecipeLinks && hasCraftable ? ' У составных частей можно нажать «Развернуть», чтобы увидеть их рецепт.' : ''}
                     </p>
                   ) : null}
                 </section>
@@ -369,6 +404,11 @@ export function ItemModal({
         </div>
 
         <div class="modal-foot">
+          {onBack && backLabel ? (
+            <button class="btn btn-ghost modal-back-btn" type="button" onClick={onBack}>
+              <Icon name="arrowLeft" size={16} /> К «{backLabel}»
+            </button>
+          ) : null}
           {d ? (
             <button
               class="btn btn-primary"
@@ -386,244 +426,6 @@ export function ItemModal({
           <button class="btn btn-ghost" type="button" onClick={onClose}>Закрыть</button>
         </div>
       </div>
-    </div>
-  );
-}
-
-export function SearchView({ onOpenMarket }: Props) {
-  const [index, setIndex] = useState<SearchIndexItem[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState(() => {
-    try {
-      return new URLSearchParams(window.location.hash.split('?')[1] || '').get('q') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [filter, setFilter] = useState(() => {
-    try {
-      return new URLSearchParams(window.location.hash.split('?')[1] || '').get('cat') || 'all';
-    } catch {
-      return 'all';
-    }
-  });
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [selected, setSelected] = useState<SearchIndexItem | null>(null);
-  const [detail, setDetail] = useState<ItemDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const deepLinkHandled = useRef(false);
-
-  const load = async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      setIndex(await loadSearchIndex());
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Не удалось загрузить базу предметов');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  // Глубокие ссылки: #/search?q=Некрос и #/search?item=<uniqueName>.
-  useEffect(() => {
-    if (!index || deepLinkHandled.current) return;
-    try {
-      const itemId = new URLSearchParams(window.location.hash.split('?')[1] || '').get('item');
-      if (itemId) {
-        deepLinkHandled.current = true;
-        const found = index.find((i) => i.id === itemId);
-        if (found) {
-          if (!query) setQuery(found.names.ru || found.name);
-          void openItem(found);
-        }
-      }
-    } catch {
-      /* ignore malformed hash */
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index]);
-
-  const outcome = useMemo(() => {
-    if (!index) return null;
-    const q = query.trim();
-    if (!q) {
-      const list = index.filter((item) => matchesFilter(item.cat, filter));
-      return { items: list, total: list.length };
-    }
-    return searchItems(index, q, filter, index.length);
-  }, [index, query, filter]);
-
-  // При смене запроса или категории снова показываем первые 10 предметов.
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [query, filter]);
-
-  const visibleItems = outcome ? outcome.items.slice(0, visibleCount) : [];
-  const hasMore = outcome ? visibleItems.length < outcome.total : false;
-
-  const openItem = async (item: SearchIndexItem) => {
-    setSelected(item);
-    setDetail(null);
-    setDetailError(null);
-    setDetailLoading(true);
-    try {
-      const items = await loadCategoryItems(item.cat);
-      const found = items.get(item.id);
-      if (!found) throw new Error('Предмет не найден в локальной базе');
-      setDetail(found);
-    } catch (err) {
-      setDetailError(err instanceof Error ? err.message : 'Ошибка загрузки карточки');
-    } finally {
-      setDetailLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div class="view">
-        <div class="view-head">
-          <div><h1>Поиск по предметам</h1><p class="view-sub">Сжатая база знаний: что это, где выпадает и с каким шансом</p></div>
-        </div>
-        <div class="skeleton-line" />
-        <div class="skeleton-grid">
-          {[0, 1, 2, 3, 4, 5].map((i) => <div class="skeleton-card small" key={i} />)}
-        </div>
-        <div class="loading-line"><span class="spinner" /> Загружаем индекс предметов…</div>
-      </div>
-    );
-  }
-
-  if (loadError || !index) {
-    return (
-      <div class="view">
-        <div class="view-head">
-          <div><h1>Поиск по предметам</h1><p class="view-sub">Сжатая база знаний: что это, где выпадает и с каким шансом</p></div>
-        </div>
-        <div class="state-panel error-panel">
-          <Icon name="warning" size={28} />
-          <h3>База предметов не загрузилась</h3>
-          <p>{loadError || 'Неизвестная ошибка'}</p>
-          <button class="btn btn-primary" type="button" onClick={() => void load()}><Icon name="refresh" size={16} /> Повторить</button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div class="view">
-      <div class="view-head">
-        <div>
-          <h1>Поиск по предметам</h1>
-          <p class="view-sub">
-            Что это, где выпадает и как получить. Все предметы показаны сразу — по 10, остальные открываются кнопкой «Развернуть».
-            Поиск работает по официальным названиям на 14 языках.
-          </p>
-        </div>
-      </div>
-
-      <div class="search-box">
-        <Icon name="search" size={20} />
-        <input
-          type="search"
-          value={query}
-          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
-          placeholder="Например: Некрос Прайм, Braton Prime, Зазубрины, Axi A1…"
-          aria-label="Поиск по предметам"
-          autoComplete="off"
-          spellcheck={false}
-        />
-        {query ? (
-          <button class="icon-btn" type="button" aria-label="Очистить поиск" onClick={() => setQuery('')}>
-            <Icon name="close" size={18} />
-          </button>
-        ) : null}
-      </div>
-
-      <div class="filter-chips filter-row" role="tablist" aria-label="Категория предметов">
-        {SEARCH_FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            role="tab"
-            aria-selected={filter === f.id}
-            class={`chip-btn ${filter === f.id ? 'active' : ''}`}
-            onClick={() => setFilter(f.id)}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {outcome ? (
-        outcome.total === 0 ? (
-          <div class="state-panel">
-            <Icon name="search" size={28} />
-            <h3>Ничего не найдено</h3>
-            <p>Проверь написание или попробуй другое название — можно искать на русском или английском. Например, «Некрос Прайм» или «Serration».</p>
-          </div>
-        ) : (
-          <>
-            <div class="result-meta">
-              {query.trim() ? `Найдено: ${outcome.total}` : `Все предметы: ${outcome.total}`}
-              {' · '}показано {visibleItems.length} из {outcome.total}
-            </div>
-            <ul class="result-list">
-              {visibleItems.map((item) => (
-                <li key={item.id}>
-                  <button type="button" class="result-item" onClick={() => void openItem(item)}>
-                    <span class="result-main">
-                      <span class="result-name">{itemLabel(item)}</span>
-                      {item.names.ru && item.name !== item.names.ru ? <span class="result-latin">{item.name}</span> : null}
-                    </span>
-                    <span class="result-tags">
-                      <span class="badge">{catLabel(item.cat)}</span>
-                      {item.type ? <span class="badge badge-muted">{typeLabel(item.type)}</span> : null}
-                    </span>
-                    <Icon name="chevronRight" size={16} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {hasMore ? (
-              <div class="load-more-wrap">
-                <button
-                  type="button"
-                  class="btn btn-ghost load-more-btn"
-                  onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-                >
-                  Развернуть <Icon name="chevronDown" size={16} />
-                </button>
-                <span class="muted small">
-                  ещё {Math.min(PAGE_SIZE, outcome.total - visibleItems.length)} из {outcome.total - visibleItems.length}
-                </span>
-              </div>
-            ) : (
-              <div class="load-more-wrap load-more-done muted small">Показаны все {outcome.total} предметов</div>
-            )}
-          </>
-        )
-      ) : null}
-
-      {selected ? (
-        <ItemModal
-          item={selected}
-          detail={detail}
-          loading={detailLoading}
-          error={detailError}
-          onClose={() => setSelected(null)}
-          onOpenMarket={(seed) => {
-            setSelected(null);
-            onOpenMarket(seed);
-          }}
-        />
-      ) : null}
     </div>
   );
 }
