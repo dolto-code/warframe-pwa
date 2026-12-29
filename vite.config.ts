@@ -29,7 +29,7 @@ export default defineConfig({
         name: 'PrimeWiki — Warframe PWA',
         short_name: 'PrimeWiki',
         description:
-          'PrimeWiki — неофициальный русскоязычный справочник Warframe: блочный Кодекс предметов с рецептами и дропом, Центр активностей, Прайм Хранилище, цены warframe.market, калькулятор урона и новости.',
+          'PrimeWiki — неофициальный русскоязычный справочник Warframe: блочный Кодекс предметов с рецептами и дропом, Центр активностей, Прайм Хранилище, цены warframe.market, калькулятор урона, новости и изменения патчей.',
         lang: 'ru',
         dir: 'ltr',
         start_url: './',

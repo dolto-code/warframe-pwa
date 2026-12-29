@@ -807,3 +807,32 @@
     display: none;
   }
 }
+
+/* Семь разделов на узких телефонах: чуть мельче подписи и иконки, чтобы «Калькулятор» помещался. */
+@media (max-width: 380px) {
+  .tabs-mobile {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .tabs-mobile .tab {
+    font-size: 0.51rem;
+    padding: 5px 0;
+  }
+
+  .tabs-mobile .tab .icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@media (max-width: 340px) {
+  .tabs-mobile .tab {
+    font-size: 0.47rem;
+  }
+
+  .tabs-mobile .tab .icon {
+    width: 17px;
+    height: 17px;
+  }
+}

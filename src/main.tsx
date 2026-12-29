@@ -8,6 +8,7 @@ import './news.css';
 import './codex.css';
 import './calculator.css';
 import './activities.css';
+import './changes.css';
 
 const root = document.getElementById('app');
 if (root) render(<App />, root);

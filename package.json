@@ -4,16 +4,17 @@
   "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@11.28.5",
-  "description": "PrimeWiki — неофициальный русскоязычный PWA-справочник Warframe: Кодекс, Центр активностей, калькулятор урона со слотами модов и Forma, Прайм Хранилище, маркет и новости",
+  "description": "PrimeWiki — неофициальный русскоязычный PWA-справочник Warframe: Кодекс, Центр активностей, калькулятор урона со слотами модов и Forma, Прайм Хранилище, маркет, новости и изменения патчей",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
-    "data": "node scripts/build-data.mjs && node scripts/build-news.mjs",
-    "data:refresh": "node scripts/build-data.mjs --refresh && node scripts/build-news.mjs",
+    "data": "node scripts/build-data.mjs && node scripts/build-news.mjs && node scripts/build-patch-changes.mjs",
+    "data:refresh": "node scripts/build-data.mjs --refresh && node scripts/build-news.mjs && node scripts/build-patch-changes.mjs",
     "data:items": "node scripts/build-data.mjs",
     "data:news": "node scripts/build-news.mjs",
+    "data:changes": "node scripts/build-patch-changes.mjs",
     "data:acquisition": "node scripts/build-acquisition.mjs"
   },
   "dependencies": {

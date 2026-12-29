@@ -5,16 +5,18 @@ import { CodexView } from './components/CodexView';
 import { MarketView } from './components/MarketView';
 import { CalculatorView } from './components/CalculatorView';
 import { PatchesView } from './components/PatchesView';
+import { PatchChangesView } from './components/PatchChangesView';
 import { VaultView } from './components/VaultView';
 import { Icon } from './components/Icon';
 
-const TABS: { id: TabId; label: string; icon: string }[] = [
-  { id: 'activities', label: 'Центр активностей', icon: 'activity' },
+const TABS: { id: TabId; label: string; short?: string; icon: string }[] = [
+  { id: 'activities', label: 'Центр активностей', short: 'Активности', icon: 'activity' },
   { id: 'search', label: 'Кодекс', icon: 'search' },
   { id: 'vault', label: 'Хранилище', icon: 'vault' },
   { id: 'market', label: 'Маркет', icon: 'tag' },
   { id: 'calculator', label: 'Калькулятор', icon: 'calculator' },
   { id: 'patches', label: 'Новости', icon: 'news' },
+  { id: 'changes', label: 'Изменения патча', short: 'Изменения', icon: 'changes' },
 ];
 
 const LAST_TAB_KEY = 'wf:lastTab';
@@ -187,6 +189,7 @@ export function App() {
           {tab === 'market' ? <MarketView seed={marketSeed} onSeedHandled={() => setMarketSeed(null)} /> : null}
           {tab === 'calculator' ? <CalculatorView /> : null}
           {tab === 'patches' ? <PatchesView /> : null}
+          {tab === 'changes' ? <PatchChangesView /> : null}
         </main>
 
         <footer class="footer">
@@ -211,7 +214,7 @@ export function App() {
             onClick={() => navigate(t.id)}
           >
             <Icon name={t.icon} size={21} />
-            <span>{t.label}</span>
+            <span>{t.short || t.label}</span>
           </button>
         ))}
       </nav>

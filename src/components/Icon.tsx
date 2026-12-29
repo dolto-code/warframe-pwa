@@ -33,6 +33,12 @@ const PATHS: Record<string, string> = {
   card: 'M2 5h20v14H2V5Zm0 4h20',
   orb: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-6a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
   vault: 'M3 4h18v5H3V4Zm2 5v11h14V9M9 13h6',
+  changes: 'M4 7h15m0 0-3.5-3.5M19 7l-3.5 3.5M20 17H5m0 0 3.5-3.5M5 17l3.5 3.5',
+  mod: 'M12 2 3 7l9 5 9-5-9-5ZM3 12l9 5 9-5M3 17l9 5 9-5',
+  weapon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-14v4m0 4v4M4 12h4m8 0h4',
+  price: 'M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82ZM7 7h.01',
+  resource: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-6a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  arrowRight: 'M5 12h14m-7-7 7 7-7 7',
 };
 
 export function Icon({ name, size = 20, class: className = '', title }: IconProps) {

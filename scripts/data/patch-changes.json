@@ -1,0 +1,270 @@
+{
+  "defaultId": "update-45",
+  "source": "Официальные патч-ноуты Warframe (warframe.com) и данные WFCD/warframe-items",
+  "sourceUrl": "https://www.warframe.com/ru/patch-notes",
+  "notes": [
+    "Значения характеристик — на максимальном ранге; «было» взято из официальных примечаний Warframe, «стало» — из текущих данных игры (WFCD).",
+    "В хотфиксах 45.0.1–45.0.5 изменения урона оружия не заявлены: они меняли цены, дроп и механики. Последний крупный балансный патч — Update 45: Tau; свежий хотфикс 45.0.5 + 5.1 доступен в переключателе."
+  ],
+  "comparisons": [
+    {
+      "id": "update-45",
+      "label": "Update 45: Tau",
+      "labelRu": "Обновление 45: Тау",
+      "tagline": "Балансный патч",
+      "previous": {
+        "name": "Iceblade of Narin: The Icebind: Hotfix 44.1.4 + 44.1.4.1",
+        "nameRu": "Ледяной клинок Нарина: The Icebind: исправление 44.1.4 + 44.1.4.1",
+        "version": "44.1.4 + 44.1.4.1",
+        "date": "2026-10-27",
+        "url": "https://www.warframe.com/ru/patch-notes/pc/44-1-4",
+        "kind": "hotfix"
+      },
+      "current": {
+        "name": "Update 45: Tau",
+        "nameRu": "Обновление 45: Тау",
+        "version": "45.0.0",
+        "date": "2026-12-09",
+        "url": "https://www.warframe.com/ru/patch-notes/pc/45-0-0",
+        "kind": "update"
+      },
+      "headline": "Переработка IPS-модов и новое оружие Тау",
+      "summary": "40 модов Impact, Puncture и Slash получили усиленные характеристики на максимальном ранге, а бонусы IPS у Rivens выросли в 1,5 раза. Вместе с ними — три новых оружия Тау и оружие Kullervo Prime Access.",
+      "counters": [
+        { "value": "40", "label": "модов" },
+        { "value": "5", "label": "единиц оружия" },
+        { "value": "7", "label": "новых модов Тау" },
+        { "value": "3", "label": "награды Кувы" }
+      ],
+      "blocks": [
+        {
+          "id": "ips-mods",
+          "kind": "mods",
+          "title": "Моды: урон IPS",
+          "subtitle": "40 модов Impact, Puncture и Slash · значения на максимальном ранге",
+          "icon": "mod",
+          "columns": 3,
+          "filterable": true,
+          "legend": true,
+          "note": "Бонусы IPS у Rivens усилены в 1,5 раза. «Было» — из официальных примечаний, «стало» — текущие характеристики модов на максимальном ранге; показаны только изменившиеся характеристики. В английском тексте патч-ноутов у Piercing Caliber, Breach Loader, Bore и Auger Strike указан Impact, но в игре и в таблице WFCD они повышают Puncture — показываем пронзание.",
+          "groups": [
+            {
+              "key": "impact",
+              "tag": "Удар",
+              "mods": [
+                { "name": "Rupture", "was": "+90% Impact", "now": "+150% Impact" },
+                { "name": "Crash Course", "was": "+120% Impact", "now": "+180% Impact and +60% Damage" },
+                { "name": "Disruptor", "was": "+90% Impact", "now": "+150% Impact" },
+                { "name": "Full Contact", "was": "+120% Impact", "now": "+180% Impact and +60% Damage" },
+                { "name": "Concussion Rounds", "was": "+90% Impact", "now": "+150% Impact" },
+                { "name": "Pummel", "was": "+120% Impact", "now": "+180% Impact and +60% Damage" },
+                { "name": "Saxum Spittle", "was": "+90% Impact and +60% Status Chance", "now": "+120% Impact and +60% Status Chance" },
+                { "name": "Heavy Trauma", "was": "+90% Impact", "now": "+150% Impact" },
+                { "name": "Primed Heavy Trauma", "was": "+165% Impact", "now": "+275% Impact" },
+                { "name": "Collision Force", "was": "+120% Impact", "now": "+180% Impact and +60% Melee Damage" },
+                { "name": "Saxum Thorax", "was": "+90% Impact and +60% Status Chance", "now": "+120% Impact and +60% Status Chance" },
+                { "name": "Comet Blast", "was": "+90% Impact", "now": "+150% Impact" },
+                { "name": "Meteor Crash", "was": "+90% Impact", "now": "+150% Impact" }
+              ]
+            },
+            {
+              "key": "puncture",
+              "tag": "Пронзание",
+              "mods": [
+                { "name": "Piercing Hit", "was": "+90% Puncture", "now": "+150% Puncture" },
+                { "name": "Piercing Caliber", "was": "+120% Puncture", "now": "+180% Puncture and Increase max stacks of Puncture Status by +1" },
+                { "name": "Flechette", "was": "+90% Puncture", "now": "+150% Puncture" },
+                { "name": "Breach Loader", "was": "+120% Puncture", "now": "+180% Puncture and Increase max stacks of Puncture Status by +1" },
+                { "name": "Accelerated Blast", "was": "+60% Puncture and +60% Fire Rate", "now": "+90% Puncture and +60% Fire Rate" },
+                { "name": "No Return", "was": "+90% Puncture", "now": "+150% Puncture" },
+                { "name": "Bore", "was": "+120% Puncture", "now": "+180% Puncture and Increase max stacks of Puncture Status by +1" },
+                { "name": "Jugulus Spines", "was": "+90% Puncture and +60% Status Chance", "now": "+120% Puncture and +60% Status Chance" },
+                { "name": "Sundering Strike", "was": "+90% Puncture", "now": "+150% Puncture" },
+                { "name": "Auger Strike", "was": "+120% Puncture", "now": "+180% Puncture and Increase max stacks of Puncture Status by +1" },
+                { "name": "Jugulus Barbs", "was": "+90% Puncture and +60% Status Chance", "now": "+120% Puncture and +60% Status Chance" },
+                { "name": "Rending Strike", "was": "+80% Puncture and +60% Slash", "now": "+110% Puncture and +90% Slash" },
+                { "name": "Quasar Drill", "was": "+90% Puncture", "now": "+150% Puncture" },
+                { "name": "Nebula Bore", "was": "+90% Puncture", "now": "+150% Puncture" }
+              ]
+            },
+            {
+              "key": "slash",
+              "tag": "Разрез",
+              "mods": [
+                { "name": "Sawtooth Clip", "was": "+90% Slash", "now": "+150% Slash" },
+                { "name": "Fanged Fusillade", "was": "+120% Slash", "now": "+180% Slash and +45% Status Duration" },
+                { "name": "Shredder", "was": "+90% Slash", "now": "+150% Slash" },
+                { "name": "Sweeping Serration", "was": "+120% Slash", "now": "+180% Slash and +45% Status Duration" },
+                { "name": "Razor Shot", "was": "+90% Slash", "now": "+150% Slash" },
+                { "name": "Maim", "was": "+120% Slash", "now": "+180% Slash and +45% Status Duration" },
+                { "name": "Carnis Stinger", "was": "+90% Slash and +60% Status Chance", "now": "+120% Slash and +60% Status Chance" },
+                { "name": "Jagged Edge", "was": "+90% Slash", "now": "+150% Slash" },
+                { "name": "Buzz Kill", "was": "+120% Slash", "now": "+180% Slash and +45% Status Duration" },
+                { "name": "Carnis Mandible", "was": "+90% Slash and +60% Status Chance", "now": "+120% Slash and +60% Status Chance" },
+                { "name": "Amar's Contempt", "was": "+90% Melee Damage and +30% Slash", "now": "+90% Melee Damage and +60% Slash" },
+                { "name": "Zodiac Shred", "was": "+90% Slash", "now": "+150% Slash" },
+                { "name": "Astral Slash", "was": "+90% Slash", "now": "+150% Slash" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "prime-weapons",
+          "kind": "weapons",
+          "title": "Оружие Kullervo Prime Access",
+          "subtitle": "Раута → Раута Прайм и Витрика → Витрика Прайм: что изменилось у прайм-версий",
+          "icon": "weapon",
+          "columns": 2,
+          "legend": true,
+          "pairs": [
+            { "base": "Rauta", "prime": "Rauta Prime", "category": "Дробовик", "badge": "Прайм", "badgeTone": "gold" },
+            { "base": "Vitrica", "prime": "Vitrica Prime", "category": "Меч", "badge": "Прайм", "badgeTone": "gold" }
+          ]
+        },
+        {
+          "id": "new-weapons",
+          "kind": "weapons",
+          "title": "Новое оружие Тау",
+          "subtitle": "Вондар, «Дождь и Свет» и Даборму — оружие Бриско и Форнакса",
+          "icon": "weapon",
+          "columns": 3,
+          "items": [
+            { "name": "Vondar", "category": "Дробовик", "badge": "Новое", "badgeTone": "new" },
+            { "name": "Rain & Shine", "category": "Кулачное оружие", "badge": "Новое", "badgeTone": "new" },
+            { "name": "Dabormu", "category": "Тонфы", "badge": "Новое", "badgeTone": "new" }
+          ]
+        },
+        {
+          "id": "new-tau-mods",
+          "kind": "mods",
+          "title": "Новые моды Тау",
+          "subtitle": "7 модов Sensate: +90% или +120% урона Тау на максимальном ранге",
+          "icon": "mod",
+          "columns": 4,
+          "note": "Sensate-моды добавлены в Update 45: Tau; выпадают с врагов Drowner в Форнаксе.",
+          "items": [
+            "Sensate Rounds",
+            "Sensate Shell",
+            "Sensate Shot",
+            "Sensate Strike",
+            "Sensate Claws",
+            "Sensate Edge",
+            "Sensate Barrel"
+          ]
+        },
+        {
+          "id": "kuva",
+          "kind": "values",
+          "title": "Награды Кувы",
+          "subtitle": "Сколько Кувы дают за Сифон, Потоп и Выживание",
+          "icon": "resource",
+          "legend": true,
+          "items": [
+            {
+              "id": "kuva",
+              "name": "Kuva",
+              "nameRu": "Кува",
+              "image": "changes/resources/kuva.webp",
+              "category": "Ресурс",
+              "changes": [
+                { "key": "siphon", "label": "Сифон Кувы", "from": "550–700", "to": "1 100–1 400", "direction": "up", "tone": "good" },
+                { "key": "flood", "label": "Потоп Кувы", "from": "1 100–1 400", "to": "2 000–2 800", "direction": "up", "tone": "good" },
+                { "key": "survival", "label": "Выживание Кувы", "from": "200", "to": "500", "direction": "up", "tone": "good" }
+              ]
+            }
+          ]
+        }
+      ],
+      "alsoChanged": [
+        "Новые типы урона: Bind (Тау + удар), Marrow (Тау + пронзание) и Rend (Тау + разрез).",
+        "Новые арканы, аугменты и моды Weakpoint / Caustic; полный список — в разделе «Новости»."
+      ],
+      "footerNotes": [
+        "Полный текст обновления — в разделе «Новости» и в официальных патч-ноутах."
+      ]
+    },
+    {
+      "id": "hotfix-45-0-5",
+      "label": "Hotfix 45.0.5 + 5.1",
+      "labelRu": "Хотфикс 45.0.5 + 5.1",
+      "tagline": "Свежий хотфикс",
+      "previous": {
+        "name": "Tau: Hotfix 45.0.4",
+        "nameRu": "Тау: исправление 45.0.4",
+        "version": "45.0.4",
+        "date": "2026-12-16",
+        "url": "https://www.warframe.com/ru/patch-notes/pc/45-0-4",
+        "kind": "hotfix"
+      },
+      "current": {
+        "name": "Tau: Hotfix 45.0.5 + 5.1",
+        "nameRu": "Тау: исправление 45.0.5 + 5.1",
+        "version": "45.0.5 + 5.1",
+        "date": "2026-12-17",
+        "url": "https://www.warframe.com/ru/patch-notes/pc/45-0-5",
+        "kind": "hotfix"
+      },
+      "headline": "Цены на чертежи и награды Форнакса",
+      "summary": "Свежий хотфикс не менял характеристики оружия: он снизил цену чертежа правой перчатки «Дождь и Свет» и поднял цену чертежей «Вепря Прайм» и «Клыков Прайм» в Дукатах.",
+      "counters": [
+        { "value": "1", "label": "цена снижена" },
+        { "value": "2", "label": "цены повышены" }
+      ],
+      "blocks": [
+        {
+          "id": "prices",
+          "kind": "values",
+          "title": "Цены и стоимость",
+          "subtitle": "Что подешевело, а что подорожало",
+          "icon": "price",
+          "legend": true,
+          "legendMode": "price",
+          "note": "Цены указаны в репутации Форнакс и Дукатах; рост цены — красным, снижение — зелёным.",
+          "items": [
+            {
+              "id": "rain-shine-gauntlet-blueprint",
+              "name": "Rain & Shine Right Gauntlet Blueprint",
+              "nameRu": "Чертёж правой перчатки «Дождь и Свет»",
+              "image": "changes/weapons/rain-and-shine.webp",
+              "category": "Форнакс · Вьятан",
+              "description": "Игрокам, купившим чертёж по старой цене, репутация возвращена картами Форнакс.",
+              "changes": [
+                { "key": "standing", "label": "Цена у Вьятана", "from": 15000, "to": 5000, "unit": " репутации", "tone": "good" }
+              ]
+            },
+            {
+              "id": "boar-prime-blueprint",
+              "name": "Boar Prime Blueprint",
+              "nameRu": "Чертёж «Вепрь Прайм»",
+              "image": "changes/weapons/boar-prime.webp",
+              "category": "Дукаты · Войд",
+              "description": "Причина: деталь встречается как Common и Uncommon в разных реликвиях Бездны.",
+              "changes": [
+                { "key": "ducats", "label": "Цена в Дукатах", "from": 15, "to": 25, "unit": " дуката", "tone": "bad" }
+              ]
+            },
+            {
+              "id": "fang-prime-blueprint",
+              "name": "Fang Prime Blueprint",
+              "nameRu": "Чертёж «Клыки Прайм»",
+              "image": "changes/weapons/fang-prime.webp",
+              "category": "Дукаты · Войд",
+              "changes": [
+                { "key": "ducats", "label": "Цена в Дукатах", "from": 15, "to": 25, "unit": " дуката", "tone": "bad" }
+              ]
+            }
+          ]
+        }
+      ],
+      "alsoChanged": [
+        "Скорость появления врагов в Форнаксе в отрядах удвоена; исправлены случаи отсутствия врагов в миссиях после Void Cascade.",
+        "Ускорен дроп Chimeric Distillate, добавлены метка на карте и всплывающее уведомление при подборе.",
+        "Максимум объектов High Value для модификатора Insurance Nightmare Mayhem снижен до 15; из наград Форнакса временно убрана цель «Kill x Eximus».",
+        "Исправлены разломы Omnia, Evasive Recovery (кап 30 HP/с), реликвии Lith N27 / Lith O8 / Neo D11 и другие ошибки."
+      ],
+      "footerNotes": [
+        "Полный список исправлений — в разделе «Новости» и в официальных патч-ноутах."
+      ]
+    }
+  ]
+}

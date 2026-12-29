@@ -1,4 +1,4 @@
-export type TabId = 'activities' | 'search' | 'vault' | 'market' | 'calculator' | 'patches';
+export type TabId = 'activities' | 'search' | 'vault' | 'market' | 'calculator' | 'patches' | 'changes';
 
 export type LocaleCode = 'ru' | 'uk' | 'de' | 'fr' | 'es' | 'it' | 'pl' | 'pt' | 'ja' | 'ko' | 'zh' | 'tc' | 'tr' | 'th';
 
@@ -415,5 +415,114 @@ export interface VaultData {
   resurgence: VaultResurgence;
   /** Предметы, которые были в Хранилище, но больше в него не входят. */
   formerly: VaultFormerItem[];
+  notes: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Изменения патча
+// ---------------------------------------------------------------------------
+
+export type ChangeDirection = 'up' | 'down' | 'new' | 'removed' | 'same';
+export type ChangeTone = 'good' | 'bad' | 'neutral';
+
+export interface PatchRef {
+  /** Оригинальное название патча. */
+  name: string;
+  nameRu: string;
+  version: string;
+  /** ISO-дата выхода патча. */
+  date: string;
+  url: string;
+  kind: 'update' | 'hotfix';
+}
+
+export interface PatchStatChange {
+  key: string;
+  label: string;
+  /** Числовое или текстовое (диапазон) значение «было»; null — характеристики не было. */
+  from: number | string | null;
+  to: number | string | null;
+  unit?: string;
+  direction: ChangeDirection;
+  /** good — зелёный, bad — красный, neutral — без оценки. */
+  tone: ChangeTone;
+  /** Готовая подпись разницы: «+60%», «+30 (+9%)», «−10 000», «новая». */
+  deltaText?: string;
+  /** Пояснение под строкой: разбивка урона по типам и т. п. */
+  detail?: string;
+  note?: string;
+}
+
+export interface PatchBeforeItem {
+  name: string;
+  nameRu: string;
+  image: string;
+}
+
+export interface PatchChangeItem {
+  id: string;
+  name: string;
+  nameRu: string;
+  image: string;
+  category: string;
+  /** Группа для фильтра (у IPS-модов — impact / puncture / slash). */
+  tagKey?: string;
+  tag?: string;
+  badge?: string;
+  badgeTone?: 'new' | 'gold';
+  /** Короткая метка в шапке карточки: «MR 14» и т. п. */
+  meta?: string;
+  description?: string;
+  /** Новый предмет: строки показывают базовые значения без «было → стало». */
+  isNew?: boolean;
+  /** Предыдущая версия предмета (например, Раута для Рауты Прайм). */
+  before?: PatchBeforeItem;
+  changes: PatchStatChange[];
+}
+
+export interface PatchChangeBlock {
+  id: string;
+  kind: 'mods' | 'weapons' | 'values';
+  title: string;
+  subtitle?: string;
+  icon: string;
+  columns?: 2 | 3 | 4;
+  filterable?: boolean;
+  /** Показывать легенду «повышение — зелёный, понижение — красный». */
+  legend?: boolean;
+  /**
+   * Какие подписи использовать в легенде: direction — «повышение/понижение»
+   * (характеристики, награды), price — «дороже/дешевле» (цены).
+   */
+  legendMode?: 'direction' | 'price';
+  items: PatchChangeItem[];
+  /** Сноска под блоком (Riven ×1.5, опечатка в патч-ноутах и т. п.). */
+  note?: string;
+}
+
+export interface PatchComparison {
+  id: string;
+  /** Короткая подпись переключателя: «Update 45: Tau». */
+  label: string;
+  labelRu: string;
+  /** Пояснение к сравнению: «Балансный патч», «Свежий хотфикс». */
+  tagline: string;
+  current: PatchRef;
+  previous: PatchRef;
+  headline: string;
+  summary: string;
+  counters: { value: string; label: string }[];
+  blocks: PatchChangeBlock[];
+  /** Короткий список прочих изменений comparison, без числовой пары «было → стало». */
+  alsoChanged?: string[];
+  footerNotes?: string[];
+}
+
+export interface PatchChangesData {
+  generatedAt: string;
+  source: string;
+  sourceUrl: string;
+  defaultId: string;
+  comparisons: PatchComparison[];
   notes: string[];
 }

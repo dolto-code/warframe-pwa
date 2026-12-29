@@ -1,0 +1,1233 @@
+/* «Изменения патча»: сравнение патчей, карточки предметов и «было → стало».
+   Повышение — зелёный, понижение — красный; цвета заданы только внутри раздела. */
+
+.changes-view {
+  --chg-good: #91f0b1;
+  --chg-good-strong: #c2ffd7;
+  --chg-good-soft: rgba(77, 211, 131, 0.11);
+  --chg-good-line: rgba(110, 230, 160, 0.42);
+  --chg-bad: #ffa08f;
+  --chg-bad-strong: #ffc0b5;
+  --chg-bad-soft: rgba(255, 100, 84, 0.11);
+  --chg-bad-line: rgba(255, 130, 112, 0.44);
+  gap: 18px;
+}
+
+/* ---------- Вводная плашка ---------- */
+
+.changes-view .chg-notice {
+  align-items: flex-start;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  padding: 11px 14px;
+}
+
+.chg-notice .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.chg-notice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chg-notice-text p {
+  margin: 0;
+}
+
+/* ---------- Баннер сравнения ---------- */
+
+.chg-compare {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 16px 18px 15px;
+  border-radius: 18px;
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  background:
+    radial-gradient(720px 240px at 92% -40%, rgba(239, 197, 92, 0.16), transparent 72%),
+    radial-gradient(520px 200px at 0% 120%, rgba(239, 197, 92, 0.07), transparent 70%),
+    linear-gradient(135deg, rgba(29, 25, 18, 0.93), rgba(12, 10, 8, 0.95));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 246, 220, 0.07);
+  overflow: hidden;
+}
+
+.chg-compare::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(239, 197, 92, 0.82), transparent);
+  opacity: 0.8;
+}
+
+.chg-compare-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px 16px;
+}
+
+.chg-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.changes-view .chg-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  font-size: 0.83rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.chg-switch .icon {
+  opacity: 0.85;
+}
+
+.chg-switch-label {
+  white-space: nowrap;
+}
+
+.chg-counters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chg-counter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 241, 230, 0.13);
+  background: rgba(246, 241, 230, 0.04);
+  color: var(--dim);
+  font-size: 0.73rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.chg-counter strong {
+  color: var(--gold-strong);
+  font-size: 0.93rem;
+  font-weight: 750;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.chg-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1.15fr);
+  gap: 8px;
+  align-items: stretch;
+}
+
+.chg-patch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid rgba(246, 241, 230, 0.11);
+  background: rgba(7, 6, 5, 0.42);
+}
+
+.chg-patch--cur {
+  border-color: rgba(212, 175, 55, 0.46);
+  background: linear-gradient(160deg, rgba(239, 197, 92, 0.14), rgba(11, 9, 7, 0.56));
+  box-shadow: inset 0 1px 0 rgba(255, 246, 220, 0.09), 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+
+.chg-panel-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+  filter: drop-shadow(0 0 8px rgba(239, 197, 92, 0.35));
+}
+
+.chg-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.chg-patch--cur .chg-kicker {
+  color: var(--gold);
+}
+
+.chg-tagline {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.42);
+  background: rgba(212, 175, 55, 0.13);
+  color: var(--gold-strong);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+
+.chg-patch-name {
+  font-size: clamp(1.04rem, 1.7vw, 1.32rem);
+  font-weight: 700;
+  line-height: 1.28;
+  color: #fff8e9;
+  overflow-wrap: anywhere;
+}
+
+.chg-patch--prev .chg-patch-name {
+  color: #e9e0cf;
+}
+
+.chg-patch-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  color: var(--dim);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.chg-version {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(246, 241, 230, 0.14);
+  background: rgba(246, 241, 230, 0.05);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chg-patch-meta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--gold);
+  font-size: 0.76rem;
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(239, 197, 92, 0.45);
+}
+
+.chg-patch-meta a:hover {
+  color: var(--gold-strong);
+  border-bottom-color: rgba(255, 239, 196, 0.8);
+}
+
+.chg-banner-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(246, 241, 230, 0.09);
+}
+
+.chg-headline {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--gold-strong);
+}
+
+.chg-banner-summary p {
+  margin: 0;
+  max-width: 1000px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+/* ---------- Быстрый переход к блокам ---------- */
+
+.chg-jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: -3px;
+}
+
+.chg-jump-label {
+  margin-right: 2px;
+  color: var(--dim);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.chg-jump-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 241, 230, 0.13);
+  background: rgba(246, 241, 230, 0.035);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.3;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.chg-jump-link:hover {
+  color: var(--gold-strong);
+  border-color: rgba(212, 175, 55, 0.45);
+  background: rgba(239, 197, 92, 0.08);
+}
+
+.chg-jump-link .icon {
+  color: var(--gold);
+  opacity: 0.9;
+}
+
+.chg-jump-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(246, 241, 230, 0.08);
+  color: var(--dim);
+  font-size: 0.63rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Заголовки блоков ---------- */
+
+.chg-block {
+  gap: 11px;
+  scroll-margin-top: 18px;
+}
+
+.chg-block-head {
+  align-items: flex-start;
+}
+
+.chg-block-title {
+  min-width: 0;
+}
+
+.chg-block .section-head h2 {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chg-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  background: rgba(239, 197, 92, 0.13);
+  color: var(--gold-strong);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.chg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+}
+
+.chg-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.chg-legend-item.is-good {
+  color: var(--chg-good);
+  border-color: var(--chg-good-line);
+  background: var(--chg-good-soft);
+}
+
+.chg-legend-item.is-bad {
+  color: var(--chg-bad);
+  border-color: var(--chg-bad-line);
+  background: var(--chg-bad-soft);
+}
+
+.chg-filters {
+  gap: 6px;
+  margin-top: -2px;
+}
+
+.changes-view .chg-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.chg-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(246, 241, 230, 0.08);
+  color: var(--dim);
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.changes-view .chg-filter.active .chg-filter-count {
+  background: rgba(26, 22, 13, 0.16);
+  color: #1a160d;
+}
+
+/* ---------- Сетки и карточки ---------- */
+
+.chg-grid {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+
+.chg-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.chg-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.chg-grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.chg-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 13px 11px;
+  border-radius: 14px;
+  border: 1px solid rgba(246, 241, 230, 0.13);
+  background: linear-gradient(165deg, rgba(35, 30, 23, 0.86), rgba(14, 12, 9, 0.92));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 246, 220, 0.05);
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.chg-card:hover {
+  border-color: rgba(212, 175, 55, 0.42);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 246, 220, 0.07);
+}
+
+.chg-card.is-new {
+  border-color: rgba(120, 222, 160, 0.25);
+}
+
+.chg-card.is-new::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(140, 240, 175, 0.48), transparent);
+  pointer-events: none;
+}
+
+.chg-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  min-width: 0;
+}
+
+.chg-cat {
+  color: var(--dim);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  line-height: 1.35;
+}
+
+.chg-meta {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(246, 241, 230, 0.14);
+  background: rgba(246, 241, 230, 0.05);
+  color: var(--muted);
+  font-size: 0.67rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.chg-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 241, 230, 0.18);
+  background: rgba(246, 241, 230, 0.05);
+  font-size: 0.63rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.chg-tag--impact {
+  color: #ffd27a;
+  border-color: rgba(255, 210, 122, 0.34);
+  background: rgba(255, 210, 122, 0.1);
+}
+
+.chg-tag--puncture {
+  color: #9bd9ff;
+  border-color: rgba(155, 217, 255, 0.32);
+  background: rgba(155, 217, 255, 0.09);
+}
+
+.chg-tag--slash {
+  color: #ff9f92;
+  border-color: rgba(255, 159, 146, 0.34);
+  background: rgba(255, 159, 146, 0.1);
+}
+
+.chg-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.61rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.chg-badge--new {
+  color: #0e1c13;
+  background: linear-gradient(180deg, #c7ffd9, #83e9a8);
+  border: 1px solid rgba(186, 255, 212, 0.7);
+  box-shadow: 0 0 12px rgba(100, 225, 150, 0.16);
+}
+
+.chg-badge--gold {
+  color: #1a160d;
+  background: linear-gradient(180deg, #fdf3d3, #e7c777);
+  border: 1px solid rgba(255, 236, 180, 0.65);
+}
+
+.chg-name {
+  color: #fff8ea;
+  font-size: 1.01rem;
+  font-weight: 700;
+  line-height: 1.26;
+  overflow-wrap: anywhere;
+}
+
+.chg-name-en {
+  display: block;
+  color: var(--dim);
+  font-size: 0.73rem;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+.chg-name-arrow {
+  color: var(--gold);
+  font-weight: 500;
+}
+
+/* ---------- Моды ---------- */
+
+.chg-mod-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+}
+
+.chg-mod-art {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  background: #0b0a08;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+}
+
+.chg-mod-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chg-mod-id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chg-mod-id .chg-card-top {
+  margin-bottom: 2px;
+}
+
+/* ---------- Строки «было → стало» ---------- */
+
+.chg-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chg-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px 6px;
+  border-radius: 9px;
+  border: 1px solid rgba(246, 241, 230, 0.09);
+  background: rgba(246, 241, 230, 0.025);
+  min-width: 0;
+}
+
+.chg-row.is-good {
+  border-color: var(--chg-good-line);
+  background: linear-gradient(180deg, rgba(77, 211, 131, 0.11), rgba(77, 211, 131, 0.04));
+}
+
+.chg-row.is-bad {
+  border-color: var(--chg-bad-line);
+  background: linear-gradient(180deg, rgba(255, 100, 84, 0.12), rgba(255, 100, 84, 0.04));
+}
+
+.chg-row.is-neutral {
+  border-color: rgba(246, 241, 230, 0.1);
+  background: rgba(246, 241, 230, 0.03);
+}
+
+.chg-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.chg-row-label {
+  color: var(--dim);
+  font-size: 0.71rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.chg-row.is-good .chg-row-label,
+.chg-row.is-bad .chg-row-label {
+  color: #e9e2d3;
+}
+
+.chg-row-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.chg-was {
+  color: #b8af9f;
+  font-size: 0.85rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  text-decoration: line-through;
+  text-decoration-color: rgba(184, 175, 159, 0.45);
+  text-decoration-thickness: 1px;
+  overflow-wrap: anywhere;
+}
+
+.chg-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dim);
+  opacity: 0.85;
+}
+
+.chg-arrow .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.chg-now {
+  color: #fff8ea;
+  font-size: 0.97rem;
+  font-weight: 750;
+  line-height: 1.22;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.chg-row.is-good .chg-now {
+  color: var(--chg-good-strong);
+}
+
+.chg-row.is-bad .chg-now {
+  color: var(--chg-bad-strong);
+}
+
+.chg-row.is-base .chg-now {
+  color: #fff3d6;
+}
+
+.chg-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.68rem;
+  font-weight: 750;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chg-delta-glyph {
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.chg-row.is-good .chg-delta {
+  color: #0d2116;
+  background: linear-gradient(180deg, #b9ffd0, #7fe8a6);
+  border-color: rgba(190, 255, 210, 0.7);
+}
+
+.chg-row.is-bad .chg-delta {
+  color: #2b0d08;
+  background: linear-gradient(180deg, #ffc0b5, #ff9585);
+  border-color: rgba(255, 200, 190, 0.7);
+}
+
+.chg-row.is-neutral .chg-delta {
+  color: var(--muted);
+  background: rgba(246, 241, 230, 0.07);
+  border-color: rgba(246, 241, 230, 0.14);
+}
+
+.chg-row-detail {
+  color: #c8bfae;
+  font-size: 0.69rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Новые предметы: компактные строки «характеристика — значение». */
+.chg-row.is-base {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 5px 8px;
+}
+
+.chg-row.is-base .chg-row-top {
+  display: block;
+}
+
+.chg-row.is-base .chg-row-values {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.chg-row.is-base .chg-row-detail {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Оружие ---------- */
+
+.chg-weapon-card {
+  gap: 9px;
+}
+
+.chg-weapon-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chg-weapon-head .chg-card-top {
+  margin-bottom: 2px;
+}
+
+.chg-weapon-card .chg-name {
+  font-size: 1.13rem;
+}
+
+.chg-weapon-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 146px;
+  padding: 5px 4px;
+  border-radius: 11px;
+  border: 1px solid rgba(246, 241, 230, 0.08);
+  background: radial-gradient(60% 72% at 50% 48%, rgba(239, 197, 92, 0.12), rgba(8, 7, 5, 0.36) 78%);
+  overflow: hidden;
+}
+
+.chg-weapon-solo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 148px;
+}
+
+.chg-weapon-solo img {
+  width: auto;
+  height: auto;
+  max-width: 88%;
+  max-height: 148px;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.45));
+}
+
+.chg-weapon-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1.1fr);
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+}
+
+.chg-weapon-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.chg-weapon-side img {
+  width: 100%;
+  height: 112px;
+  object-fit: contain;
+}
+
+.chg-weapon-side--before img {
+  opacity: 0.72;
+  filter: grayscale(0.35) drop-shadow(0 8px 12px rgba(0, 0, 0, 0.38));
+}
+
+.chg-weapon-side--after img {
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.45)) drop-shadow(0 0 12px rgba(239, 197, 92, 0.16));
+}
+
+.chg-weapon-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  color: #efe8d9;
+  font-size: 0.73rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.chg-weapon-caption small {
+  color: var(--dim);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.chg-weapon-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+}
+
+.chg-weapon-desc {
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+/* ---------- Цены, награды, ресурсы ---------- */
+
+.chg-values {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chg-value-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  min-width: 0;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid rgba(246, 241, 230, 0.13);
+  background: linear-gradient(160deg, rgba(33, 28, 22, 0.86), rgba(13, 11, 9, 0.92));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 246, 220, 0.05);
+}
+
+.chg-value-art {
+  flex: none;
+  width: 92px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  background: radial-gradient(65% 65% at 50% 45%, rgba(239, 197, 92, 0.12), rgba(8, 7, 5, 0.42));
+  overflow: hidden;
+}
+
+.chg-value-art img {
+  max-width: 92%;
+  max-height: 92%;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.4));
+}
+
+.chg-value-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.chg-value-body .chg-rows {
+  margin-top: 5px;
+}
+
+.chg-value-desc {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.79rem;
+  line-height: 1.45;
+}
+
+/* ---------- Сноски, «что ещё», подвал ---------- */
+
+.chg-block-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 1px 0 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(246, 241, 230, 0.1);
+  background: rgba(246, 241, 230, 0.03);
+  color: var(--dim);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.chg-block-note .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--gold);
+}
+
+.chg-empty {
+  margin: 0;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px dashed rgba(246, 241, 230, 0.16);
+  color: var(--dim);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.chg-also {
+  gap: 10px;
+}
+
+.chg-also-list {
+  list-style: none;
+  margin: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-radius: 14px;
+  border: 1px solid rgba(246, 241, 230, 0.11);
+  background: linear-gradient(160deg, rgba(30, 26, 20, 0.72), rgba(14, 12, 9, 0.82));
+}
+
+.chg-also-list li {
+  position: relative;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chg-also-list li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.58em;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: var(--gold);
+  opacity: 0.85;
+}
+
+.chg-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-top: 2px;
+}
+
+.chg-footer-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--dim);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.chg-footer-notes p {
+  margin: 0;
+}
+
+/* ---------- Загрузка ---------- */
+
+.chg-skeleton-line {
+  max-width: 620px;
+}
+
+.chg-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* ---------- Адаптив ---------- */
+
+@media (max-width: 1460px) {
+  .chg-grid--4 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1180px) {
+  .chg-grid--3,
+  .chg-grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chg-skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .chg-block {
+    scroll-margin-top: 72px;
+  }
+
+  .chg-panels {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .chg-panel-arrow {
+    padding: 1px 0;
+    transform: rotate(90deg);
+  }
+
+  .chg-compare {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .chg-patch {
+    padding: 11px 13px;
+  }
+
+  .chg-legend {
+    width: 100%;
+  }
+}
+
+@media (max-width: 760px) {
+  .chg-grid--2,
+  .chg-grid--3,
+  .chg-grid--4 {
+    grid-template-columns: 1fr;
+  }
+
+  .chg-skeleton-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .chg-switcher {
+    width: 100%;
+  }
+
+  .changes-view .chg-switch {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .chg-counters {
+    width: 100%;
+  }
+
+  .chg-banner-summary p {
+    font-size: 0.86rem;
+  }
+
+  .chg-weapon-solo {
+    height: 132px;
+  }
+
+  .chg-weapon-solo img {
+    max-height: 132px;
+  }
+
+  .chg-weapon-side img {
+    height: 102px;
+  }
+
+  .chg-weapon-art {
+    min-height: 130px;
+  }
+}
+
+@media (max-width: 600px) {
+  .chg-value-card {
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 13px;
+  }
+
+  .chg-value-art {
+    width: 74px;
+    height: 74px;
+  }
+
+  .chg-compare {
+    padding: 12px;
+  }
+
+  .chg-patch-name {
+    font-size: 1.04rem;
+  }
+
+  .chg-row-label {
+    font-size: 0.69rem;
+  }
+
+  .chg-now {
+    font-size: 0.94rem;
+  }
+
+  .chg-was {
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .changes-view .chg-notice {
+    font-size: 0.82rem;
+    padding: 10px 11px;
+  }
+
+  .chg-card {
+    padding: 11px 11px 10px;
+  }
+
+  .chg-mod-art {
+    width: 58px;
+    height: 58px;
+  }
+
+  .chg-value-art {
+    width: 68px;
+    height: 68px;
+  }
+
+  .chg-weapon-side img {
+    height: 92px;
+  }
+}
